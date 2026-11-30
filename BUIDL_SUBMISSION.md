@@ -87,7 +87,7 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 ### Upstream OpenMinion and Cortensor contributions
 - Cortensor Community Projects PR: [cortensor/community-projects#104](https://github.com/cortensor/community-projects/pull/104) (`apps/cortensor-task-sentinel`, MIT License, `openminion==0.1.24`).
 - Bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733), a circular import between `openminion.modules.tool.executor` and `modules.tool.registry` (still present in PyPI 0.1.24).
-- Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734), which defers the `ToolSpec` import in `executor.py` and adds an isolated-import regression test (rebased onto current `dev` `0c99b454` at `d8162d73`, addressing maintainer readability and `CHANGELOG.md` `Unreleased` review feedback. It passes 561 critical-path tests, ruff, and mypy type checks). The maintainer accepted the source fix on 2026-11-26 after an independent review.
+- Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734), which defers the `ToolSpec` import in `executor.py` and adds an isolated-import regression test. The maintainer accepted the source fix on 2026-11-26 after an independent review. I keep the branch rebased on `dev` as it moves, so the current head, checks and review history are on the PR itself.
 - Follow-up issues with minimal repros: [openminion/openminion#887](https://github.com/openminion/openminion/issues/887), [#888](https://github.com/openminion/openminion/issues/888) and [#889](https://github.com/openminion/openminion/issues/889).
 
 ### Verification
