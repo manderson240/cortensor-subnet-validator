@@ -32,10 +32,10 @@ the submitted code, not from the model's reply.
 | `Agent(...)` + `agent.run()` | One agent turn per verification task, `timeout_seconds=400` | Works once configured; see 3B and 3C for the configuration traps |
 | `@tool` with type hints and docstrings | Four tools, schemas generated from signatures | Works; bare `@tool` defaults block non-interactive use (3D) |
 | `@tool(min_scope="READ_ONLY", idempotent=True)` | Declares the tools side-effect free | Fixed the approval block |
-| `forced_tools` | Forces `audit_code_safety` as the first call | No measurable reliability change in 20 runs (section 5); does not stop the model choosing bad arguments (3A) |
-| Config file (`agents.json`) with the OpenAI-compatible provider | Pointed at Ollama, Lemonade, and live Cortensor Portal (`https://api.cortensor.app/v1`) | Works for local servers; on Portal, default OpenMinion pre-turn overhead hits `600s` timeouts, while disabling `memory_enabled`, `auto_fact_extraction`, and `reflection` with a `900s` turn timeout completed both tasks end-to-end on `oss-20b` (see 3L) |
+| `forced_tools` | Forces `audit_code_safety` as the first call | No measurable reliability change in 20 runs (section 5). It does not stop the model choosing bad arguments (3A) |
+| Config file (`agents.json`) with the OpenAI-compatible provider | Pointed at Ollama, Lemonade, and live Cortensor Portal (`https://api.cortensor.app/v1`) | Works for local servers. On Portal, default OpenMinion pre-turn overhead hits `600s` timeouts, while disabling `memory_enabled`, `auto_fact_extraction`, and `reflection` with a `900s` turn timeout completed both tasks end-to-end on `oss-20b` (see 3L) |
 | Sessions | A fresh `session_id` per task | A session is pinned to the channel it was created on (3C) |
-| `AgentRunResult.stats` / `metadata` | Printed LLM calls by purpose and tokens per task | Very useful; one miscount found (3E) |
+| `AgentRunResult.stats` / `metadata` | Printed LLM calls by purpose and tokens per task | Very useful, with one miscount found (3E) |
 | `OPENMINION_LLM_DEBUG` | Logged every provider request and response | Essential for diagnosing 3B and 3F |
 
 ---

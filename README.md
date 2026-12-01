@@ -199,7 +199,7 @@ stateDiagram-v2
 |---|---|---|
 | `CORTENSOR_VALIDATOR_ID` | Validator node identifier | `val-cortensor-01` |
 | `CORTENSOR_EPOCH` | Current epoch, included in each signature | `1` |
-| `CORTENSOR_SECRET_KEY` | HMAC signing key. Set your own; the default is for local demos only. | `cortensor_subnet_secret_key_2026` |
+| `CORTENSOR_SECRET_KEY` | HMAC signing key. Set your own. The default is for local demos only. | `cortensor_subnet_secret_key_2026` |
 | `SENTINEL_MODEL` | Model id for `--live` (required for the `local` preset) | unset |
 | `SENTINEL_BASE_URL` | OpenAI-compatible base URL for `--live` | `http://localhost:11434/v1` (local), `https://api.cortensor.app/v1` (portal) |
 | `SENTINEL_API_KEY` | Key for the `local` preset, if your server needs one | unset |
