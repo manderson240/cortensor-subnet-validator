@@ -10,7 +10,7 @@ Miners in a Cortensor subnet submit code that validators have to check before re
 
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)
 
-Demo video (141 s, 2560x1440, narrated, includes a replay of a real live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
+Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
 
 ---
 
@@ -236,7 +236,7 @@ uv run pytest
 
 ## Hackathon deliverables
 
-- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (141 s, 2560x1440, narrated). It replays lines verbatim from the real live run on Cortensor Portal `oss-20b` captured on 2026-11-24 by [`scripts/record_live_demo.py`](scripts/record_live_demo.py) (raw capture: `docs/live_run_capture.jsonl`), and shows fresh runs of `uv run sentinel` and `uv run pytest -q`
+- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (177 s, 2560x1440, narrated). It replays lines verbatim from the real live run on Cortensor Portal `oss-20b` captured on 2026-11-24 by [`scripts/record_live_demo.py`](scripts/record_live_demo.py) (raw capture: `docs/live_run_capture.jsonl`), and shows fresh runs of `uv run sentinel` and `uv run pytest -q`
 - OpenMinion SDK feedback report: [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md)
 - Community Projects PR: [cortensor/community-projects#104](https://github.com/cortensor/community-projects/pull/104)
 - Upstream bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733), a circular import between `openminion.modules.tool.executor` and `openminion.modules.tool.registry`
