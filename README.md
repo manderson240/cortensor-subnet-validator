@@ -14,6 +14,43 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 
 ---
 
+## Judge path (2 commands, no network, no model)
+
+```bash
+uv run sentinel      # offline sentinel run
+uv run pytest -q     # offline tests
+```
+
+Output from my run on 2026-12-03 (the session id and the millisecond figure vary):
+
+```text
+[1] Initialized OpenMinion Agent: 'CortensorSentinel-val-cortensor-node-01'
+    - Tools registered: audit_code_safety, execute_test_case, verify_via_hosted_portal, create_attestation_receipt
+    Status:          CERTIFIED
+    Status:          REJECTED
+  SENTINEL COMPLETE: both verdicts as expected in 12.6ms
+```
+
+```text
+29 passed in 4.02s
+```
+
+### OpenMinion SDK features used
+
+| Feature | Where |
+|---|---|
+| `from openminion import Agent, tool` | `src/cortensor_validator/openminion_agent.py:19` |
+| `@tool(min_scope="READ_ONLY", idempotent=True)` on four tools | `openminion_agent.py:49`, `:123`, `:206`, `:279` |
+| `Agent(name, instructions, model, tools)` for the offline path | `openminion_agent.py:340` |
+| `Agent(config_path, agent_id, instructions, tools, forced_tools, session_id)` | `src/cortensor_validator/live_agent.py:178-185` |
+| `agent.run(prompt, timeout_seconds=...)` | `live_agent.py:186` |
+| `result.metadata` (`llm_call_counts_by_purpose`) | `live_agent.py:190-196` |
+| `result.stats` | `live_agent.py:203`, printed at `src/cortensor_validator/sentinel.py:276` |
+| Config file: OpenAI-compatible provider, `default_channel`, `runtime`, `brain` flags | `live_agent.py:81-104` |
+| `OPENMINION_LLM_DEBUG` | environment variable, set when diagnosing runs, no file line |
+
+---
+
 ## Quickstart
 
 ```bash
