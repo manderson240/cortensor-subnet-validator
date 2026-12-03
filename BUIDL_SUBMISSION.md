@@ -71,7 +71,7 @@ The demo video (177 s) replays lines verbatim from a real live run of `uv run se
 - `@tool` schemas from type hints, and `@tool(min_scope="READ_ONLY", idempotent=True)`.
 - `forced_tools`, sessions, `AgentRunResult.stats` / `metadata`, and `OPENMINION_LLM_DEBUG`.
 
-### What We Learned (details and raw data in the report)
+### What I Learned (details and raw data in the report)
 - An agent profile with only `provider` fails every turn: the empty `default_channel` is denied by the inbound authenticity check even in `warn` mode. Setting `default_channel: console` fixes it.
 - A session id stays bound to its first channel, so a failed first turn poisons the session id.
 - Bare `@tool` blocks non-interactive runs: `agent.run()` returns the approval prompt as the answer.
