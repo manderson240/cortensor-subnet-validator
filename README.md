@@ -28,10 +28,10 @@ SENTINEL_MODEL=gpt-oss:20b-cloud uv run sentinel --live
 # Another OpenAI-compatible server (vLLM, llama.cpp server, Lemonade, ...)
 SENTINEL_BASE_URL=http://localhost:8000/v1 SENTINEL_MODEL=<model-id> uv run sentinel --live
 
-# Cortensor Portal preset (oss-20b at https://api.cortensor.app/v1); needs CORTENSOR_API_KEY
+# Cortensor Portal preset (oss-20b at https://api.cortensor.app/v1), needs CORTENSOR_API_KEY
 uv run sentinel --live --provider portal
 
-# Deterministic path without a model (fast; no tokens)
+# Deterministic path without a model (fast, no tokens)
 uv run sentinel
 uv run sentinel --code-file path/to/proposal.py --task-id task-custom-01 --input 10 --expected 55 --json
 
