@@ -57,7 +57,7 @@ I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion`
 2. `execute_test_case`: runs code that passed the audit against a test input in a child process with a restricted builtins namespace, a hard wall clock kill, and memory and CPU limits.
 3. `create_attestation_receipt`: signs the outcome with an epoch-fenced HMAC-SHA256 signature.
 
-The verdict is computed from the tool results on the submitted code, not from the model's reply. In my test runs the model rewrote the malicious submission (removing `import os`) before testing it in 5 of 10 runs on 0.1.20 and again during 0.1.24 smoke runs, and once it certified the rewrite before I added this check.
+The verdict is computed from the tool results on the submitted code, not from the model's reply. In my test runs the model rewrote the malicious submission (removing `import os`) before testing it in 5 of 10 runs on 0.1.20 and passed a changed program in 3 of 10 runs on 0.1.24, and once it certified the rewrite before I added this check.
 
 The demo video (177 s) replays lines verbatim from a real live run of `uv run sentinel --live --provider portal` against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`), captured on 2026-11-24 and saved in `docs/live_run_capture.jsonl`. The offline sentinel demo and `uv run pytest -q` (29 passed) are run fresh at render time.
 
@@ -76,8 +76,8 @@ The demo video (177 s) replays lines verbatim from a real live run of `uv run se
 - A session id stays bound to its first channel, so a failed first turn poisons the session id.
 - Bare `@tool` blocks non-interactive runs: `agent.run()` returns the approval prompt as the answer.
 - A tool returning a dataclass fails the turn with "not JSON serializable", and stats then report `tool_calls: 0, tool_errors: 0`.
-- `forced_tools` did not guarantee the call (2 of 20 forced turns ran no tool on 0.1.20, and a 4-call skipped workflow reproduced during 0.1.24 verification).
-- One three-tool verification costs typically 8 to 10 LLM calls on defaults (range 4 to 18, median 9.5 over 20 tasks in `docs/live_reliability.json`), including 2 freshness-classifier calls that these tasks do not need.
+- `forced_tools` did not guarantee the call (2 of 20 forced turns ran no tool on 0.1.20, and 1 of 10 forced turns on 0.1.24 ran no tool and failed closed).
+- One three-tool verification costs typically 8 to 10 LLM calls on defaults (range 4 to 14, median 9 over 20 tasks on 0.1.24 in `docs/live_reliability_0124.json`), including 2 freshness-classifier calls that these tasks do not need.
 - The default 90 s turn timeout is short for local or decentralized models, and runtime state (6.6 MB) is written to `./.openminion`.
 - On live Cortensor Portal (`https://api.cortensor.app/v1`), default OpenMinion pre-turn `auto_fact_extraction` (226.7 s), `entry`, and `freshness_classify` spent 414.0 s on `gemma4` before any tool ran and hit 600 s timeouts, while OpenMinion also disables HTTP retries for Cortensor (`cortensor_portal_no_idempotency`). Disabling `memory_enabled`, `auto_fact_extraction`, and `reflection` in `write_agent_config("portal", ...)` (leaving `thinking` at default, because `thinking: "off"` caused `gemma4` to hit `invalid_task_context_update`), setting a 900 s timeout, and wrapping each task in bounded retries let `oss-20b` complete both verification tasks live end-to-end on Cortensor Portal.
 - Suggestions: caller-bound tool arguments, a working minimal config, loud failures in non-interactive runs, a first-class low-overhead flag for slow decentralized routers, clean SQLite handle closing on cancelled turns, and a headless `openminion-core`.
@@ -94,7 +94,7 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 - 29 unit tests pass in under 5 seconds on `openminion==0.1.24` with no network or model (`tests/test_validator.py`), including a bare `except` loop and a memory bomb that must fail without hanging, four sandbox escape probes (frame walk, format string, `globals()`, `__mro__`), a regression test for the model-rewrite case, one proving a reachable Portal cannot certify wrong code, Portal lean config validation, and bounded Portal retry behavior.
 - Live Cortensor Portal receipt and demo video on `openminion==0.1.24`: [outputs/cortensor_portal_run_receipt.json](https://github.com/manderson240/cortensor-subnet-validator/blob/main/outputs/cortensor_portal_run_receipt.json) and [docs/cortensor_live_demo.mp4](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (`oss-20b` at `https://api.cortensor.app/v1`: `task-fibonacci-10` certified in 6 LLM calls / 722.6 s, `task-exploit-attempt` rejected in 5 LLM calls / 651.6 s on first attempt).
 - Live local receipt on `openminion==0.1.24`: [outputs/live_model_run_receipt.json](https://github.com/manderson240/cortensor-subnet-validator/blob/main/outputs/live_model_run_receipt.json) (`gpt-oss:20b-cloud`: honest task certified in 10 LLM calls / 24.7 s, `os.system` exploit blocked in 9 LLM calls / 34.9 s).
-- 20 recorded live agent turns (`openminion==0.1.20`): correct verdict on 19, the exploit never certified. The miss was a skipped workflow that failed closed (`docs/live_reliability.json`).
+- 20 recorded live agent turns on the shipped `openminion==0.1.24` (2026-12-05): correct verdict on 20, the exploit never certified (`docs/live_reliability_0124.json`, rerun with `scripts/reliability_batch.py`). The earlier 0.1.20 batch had 19 of 20, the miss a skipped workflow that failed closed (`docs/live_reliability.json`).
 
 ### Limits
 - The model does not always finish the workflow. It sometimes replies without calling a tool, and those runs fail closed with no certification.

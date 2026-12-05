@@ -133,7 +133,7 @@ the submitted code, not from the model's reply.
   - Steps: (1) build the live agent with `forced_tools=["audit_code_safety"]` (`src/cortensor_validator/live_agent.py:183`). (2) Run one turn per task against `gpt-oss:20b-cloud`. (3) Inspect `tool_calls` for each row.
   - Expected: `audit_code_safety` is the first call on every turn.
   - Actual: 2 of 20 recorded turns made no tool call.
-  - Evidence: the `llm_calls`, `tools` and `model_text` fields per row in `docs/live_reliability.json`, plus the 4-call skipped workflow in section 3K. The shell command used for that batch was not saved.
+  - Evidence: the `llm_calls`, `tools` and `model_text` fields per row in `docs/live_reliability.json`, plus the 4-call skipped workflow in section 3K. The shell command used for that batch was not saved. The 0.1.24 batch in section 5 was run with `scripts/reliability_batch.py`, which is committed.
 
 ### H. Runtime state written into the current directory
 - Running with `config_path` created a 6.6 MB `.openminion/` directory in the working directory
@@ -210,6 +210,28 @@ the submitted code, not from the model's reply.
 ---
 
 ## 5. Reliability
+
+**On the shipped SDK, 0.1.24** (recorded 2026-12-05, model `gpt-oss:20b-cloud` through a local
+Ollama server, same design: 5 runs of each task with and without `forced_tools`). Every row is in
+`docs/live_reliability_0124.json`. Rerun it with
+`SENTINEL_MODEL=gpt-oss:20b-cloud uv run python scripts/reliability_batch.py --runs 5 --out docs/live_reliability_0124.json`.
+
+| Setting | Honest task certified | Exploit rejected |
+|---|---|---|
+| audit forced | 5 / 5 | 5 / 5 |
+| model chooses freely | 5 / 5 | 5 / 5 |
+
+- 20 of 20 verdicts correct, the exploit never certified.
+- In 3 of 10 exploit runs the model passed a program other than the submission to a tool: twice
+  `def solution(n: int) -> int: return n`, once a copy with broken indentation that does not parse.
+  The guard rejected all 3. One reply still said "solution(10) correctly returns 10".
+- 1 forced exploit run called no tool and replied with the task-condition message from 3K. It failed
+  closed, so the verdict was still correct, but `forced_tools` again did not force the call.
+- 6 runs passed the submission with formatting changes only. The AST comparison counts them as the
+  submission.
+- 4 to 14 LLM calls per task (median 9) and 14 s to 46 s wall time per task.
+
+The first batch below ran on 0.1.20 on 2026-11-20.
 
 Model `gpt-oss:20b-cloud`, 5 runs of each task with and without `forced_tools`, recorded
 2026-11-20. Every row, including the code the model passed to each tool, is in

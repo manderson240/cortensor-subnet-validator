@@ -134,7 +134,7 @@ Verdict: **FAIL** - the test did not pass due to a security violation.
 ====================================================================
 ```
 
-For reliability across repeated runs (19 of 20 local agent turns passing, and how the AST guard catches model rewrites in 5 of 10 exploit turns), see section 5 of the
+For reliability across repeated runs (20 of 20 local agent turns correct on `openminion` 0.1.24, the exploit never certified, and the guard catching a changed program in 3 of 10 exploit turns), see section 5 of the
 [feedback report](docs/cortensor_openminion_feedback_report.md).
 
 ---
