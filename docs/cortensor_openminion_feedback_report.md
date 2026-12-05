@@ -151,8 +151,8 @@ the submitted code, not from the model's reply.
 - Bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733)
 - Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734). It defers the
   `ToolSpec` import and adds an isolated-import regression test.
-- The maintainer accepted the source fix on 2026-11-26 after independent review. I keep the branch
-  rebased on `dev` as it moves, so the current head, checks and review history are on the PR itself.
+- The PR is open and I have no maintainer review to cite. I keep the branch rebased as `dev` moves, so
+  the current head and checks are on the PR itself.
   #733 stays open until a published release carries the fix.
 - Follow-up issues filed upstream from these findings, each with a minimal repro on `dev` `0c99b454` (2026-11-27): [#887](https://github.com/openminion/openminion/issues/887) (a `@tool` returning a dataclass or Pydantic model fails the turn while stats report 0 tool calls, finding 3E), [#888](https://github.com/openminion/openminion/issues/888) (opt-in HTTP retry for Cortensor Portal, since `runtime.provider_retry_max_attempts` is ignored there, finding 3L) and [#889](https://github.com/openminion/openminion/issues/889) (transcript recovery after a turn timeout hits a closed SQLite connection, finding 3L).
 

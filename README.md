@@ -14,25 +14,38 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 
 ---
 
-## Judge path (2 commands, no network, no model)
+## For judges
+
+| Organizer criterion | Evidence |
+|---|---|
+| Functionality and useful outcome (25%) | `uv run sentinel` certifies an honest submission and rejects one that imports `os`, with signed receipts. A real model run on Cortensor Portal is in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json) and [`docs/live_run_capture.jsonl`](docs/live_run_capture.jsonl) |
+| Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
+| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
+| Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, on the Portal, in about 1,200 lines of Python |
+| Checklist: public repo and README with setup | This file, Quickstart below |
+| Checklist: SDK workflow explanation | How it works below |
+| Checklist: one working example | `uv run sentinel`, output below |
+| Checklist: Building Blocks Tested and What We Learned notes | Report sections 2 and 4, summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
+| Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The PR is open and I have no maintainer review to cite |
+
+Two commands, no network, no model. Output from my run on 2026-12-05 (the session id and the millisecond figure vary):
 
 ```bash
-uv run sentinel      # offline sentinel run
-uv run pytest -q     # offline tests
+uv run sentinel
+uv run pytest -q
 ```
-
-Output from my run on 2026-12-03 (the session id and the millisecond figure vary):
 
 ```text
 [1] Initialized OpenMinion Agent: 'CortensorSentinel-val-cortensor-node-01'
     - Tools registered: audit_code_safety, execute_test_case, verify_via_hosted_portal, create_attestation_receipt
     Status:          CERTIFIED
     Status:          REJECTED
-  SENTINEL COMPLETE: both verdicts as expected in 12.6ms
+  SENTINEL COMPLETE: both verdicts as expected in 12.3ms
 ```
 
 ```text
-29 passed in 4.02s
+29 passed in 3.72s
 ```
 
 ### OpenMinion SDK features used
@@ -59,10 +72,11 @@ cd cortensor-subnet-validator
 uv sync
 
 # Live run: the agent verifies one honest and one malicious submission with a real model.
-# Any OpenAI-compatible server works. With Ollama (default base URL http://localhost:11434/v1):
+# The code calls any OpenAI-compatible endpoint. The default URL is http://localhost:11434/v1
+# (Ollama's port) and I ran it with gpt-oss:20b-cloud there:
 SENTINEL_MODEL=gpt-oss:20b-cloud uv run sentinel --live
 
-# Another OpenAI-compatible server (vLLM, llama.cpp server, Lemonade, ...)
+# Another OpenAI-compatible server, by URL
 SENTINEL_BASE_URL=http://localhost:8000/v1 SENTINEL_MODEL=<model-id> uv run sentinel --live
 
 # Cortensor Portal preset (oss-20b at https://api.cortensor.app/v1), needs CORTENSOR_API_KEY
@@ -138,96 +152,6 @@ The tools are `@tool(min_scope="READ_ONLY", idempotent=True)` functions in [`src
 
 The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, test and signing without a model.
 
-### Architecture
-
-```mermaid
-flowchart TD
-    subgraph MinerLayer["Cortensor Subnet Miners"]
-        MinerA["Miner A"]
-        MinerB["Miner B (malicious)"]
-    end
-
-    subgraph SentinelNode["Cortensor Task Sentinel (OpenMinion 0.1 SDK)"]
-        TaskIngestion["verify_submission()"]
-
-        subgraph SecurityGate["AST Safety Check (verifier.py)"]
-            ASTParser["ast.walk over submission"]
-            ForbiddenCheck["Blocked modules and builtins"]
-            DunderCheck["Blocked dunder attributes"]
-        end
-
-        subgraph TestSandbox["Time-Limited Test Run"]
-            Timer["Child process, wall clock kill, RLIMIT_AS and RLIMIT_CPU"]
-            IsolatedNamespace["Restricted builtins namespace"]
-            AssertVerifier["Compare output to expected"]
-        end
-
-        subgraph CryptoEngine["Receipt Signing (attestation.py)"]
-            HMACSigner["HMAC-SHA256 signer"]
-            JSONFormatter["--json CLI output"]
-        end
-    end
-
-    MinerA -->|"Submit code"| TaskIngestion
-    MinerB -->|"Submit code with import os"| TaskIngestion
-
-    TaskIngestion --> ASTParser
-    ASTParser --> ForbiddenCheck & DunderCheck
-
-    ForbiddenCheck & DunderCheck -->|"Violation: rejected, code never runs"| HMACSigner
-    ForbiddenCheck & DunderCheck -->|"Clean"| Timer
-
-    Timer --> IsolatedNamespace --> AssertVerifier
-    AssertVerifier --> HMACSigner
-    HMACSigner --> JSONFormatter
-```
-
-### Verification sequence
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Miner as Subnet Miner
-    participant Sentinel as CortensorSentinel
-    participant AST as verify_code_safety
-    participant Exec as execute_test_case
-    participant Signer as AttestationSigner
-
-    Miner->>Sentinel: verify_submission(task_id, code, input, expected)
-    Sentinel->>AST: verify_code_safety(code)
-
-    alt Blocked import, call, or attribute
-        AST-->>Sentinel: valid=False, violations
-        Sentinel->>Signer: sign(task_id, passed=False)
-        Signer-->>Miner: REJECTED receipt
-    else Clean
-        AST-->>Sentinel: valid=True
-        Sentinel->>Exec: run solution(input) with timeout
-        Exec-->>Sentinel: passed = (output == expected)
-        Sentinel->>Signer: sign(task_id, passed)
-        Signer-->>Miner: CERTIFIED or REJECTED receipt
-    end
-```
-
-### Submission states
-
-```mermaid
-stateDiagram-v2
-    [*] --> Submitted
-    Submitted --> AST_Check
-
-    AST_Check --> Rejected: Blocked symbol found
-    AST_Check --> Test_Run: Clean
-
-    Test_Run --> Rejected: Timeout
-    Test_Run --> Rejected: Wrong output
-    Test_Run --> Certified: Output matches
-
-    Certified --> Signed
-    Rejected --> Signed
-    Signed --> [*]
-```
-
 ---
 
 ## Configuration
@@ -267,7 +191,7 @@ uv run pytest
 
 ## Future roadmap
 
-- Merge upstream contributions (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
+- Get upstream contributions reviewed and merged (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
 - Add caller-bound argument validation helpers in OpenMinion policies so validators can pin submitted code hashes before execution.
 - Expand deterministic sandbox rules and support batch subnet task queueing for continuous Cortensor validator nodes.
 

@@ -51,7 +51,7 @@ Mike Anderson
 In Cortensor subnets, miners submit code and task outputs that validators have to check before recording results. Sending raw miner code straight to an LLM is slow, costs tokens on submissions that are obviously broken, and exposes the validator node to unsafe calls (`eval`, `exec`, `os.system`, `subprocess`, sockets) or infinite loops.
 
 ### How it works
-I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion` v0.1.24, MIT License). `uv run sentinel --live --provider portal` gives each submission to an `openminion.Agent` backed by live Cortensor Portal (`https://api.cortensor.app/v1`, default `oss-20b`, and any OpenAI-compatible local server also works). The model decides which tools to call:
+I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion` v0.1.24, MIT License). `uv run sentinel --live --provider portal` gives each submission to an `openminion.Agent` backed by live Cortensor Portal (`https://api.cortensor.app/v1`, default `oss-20b`, and any OpenAI-compatible endpoint works by URL). The model decides which tools to call:
 
 1. `audit_code_safety`: walks the Python AST in under 0.2 ms and blocks forbidden modules (`os`, `sys`, `subprocess`, `socket`), dangerous builtins (`eval`, `exec`, `open`, `__import__`, `getattr`), and dunder sandbox escapes (`__class__`, `__subclasses__`, `__globals__`).
 2. `execute_test_case`: runs code that passed the audit against a test input in a child process with a restricted builtins namespace, a hard wall clock kill, and memory and CPU limits.
@@ -67,7 +67,7 @@ The demo video (177 s) replays lines verbatim from a real live run of `uv run se
 ![Live Cortensor Portal Verification Run](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/portal_live_screenshot.png)
 
 ### Building Blocks Tested
-- `Agent` + `agent.run()` with a config file pointing the OpenAI-compatible provider at Ollama, Lemonade, and live Cortensor Portal (`https://api.cortensor.app/v1`).
+- `Agent` + `agent.run()` with a config file pointing the OpenAI-compatible provider at a local Ollama server and live Cortensor Portal (`https://api.cortensor.app/v1`).
 - `@tool` schemas from type hints, and `@tool(min_scope="READ_ONLY", idempotent=True)`.
 - `forced_tools`, sessions, `AgentRunResult.stats` / `metadata`, and `OPENMINION_LLM_DEBUG`.
 
@@ -87,7 +87,7 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 ### Upstream OpenMinion and Cortensor contributions
 - Cortensor Community Projects PR: [cortensor/community-projects#104](https://github.com/cortensor/community-projects/pull/104) (`apps/cortensor-task-sentinel`, MIT License, `openminion==0.1.24`).
 - Bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733), a circular import between `openminion.modules.tool.executor` and `modules.tool.registry` (still present in PyPI 0.1.24).
-- Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734), which defers the `ToolSpec` import in `executor.py` and adds an isolated-import regression test. The maintainer accepted the source fix on 2026-11-26 after an independent review. I keep the branch rebased on `dev` as it moves, so the current head, checks and review history are on the PR itself.
+- Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734), which defers the `ToolSpec` import in `executor.py` and adds an isolated-import regression test. It is open and I have no maintainer review to cite. I keep the branch rebased as `dev` moves, so the current head and checks are on the PR itself.
 - Follow-up issues with minimal repros: [openminion/openminion#887](https://github.com/openminion/openminion/issues/887), [#888](https://github.com/openminion/openminion/issues/888) and [#889](https://github.com/openminion/openminion/issues/889).
 
 ### Verification
@@ -105,7 +105,7 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 The full list is in the README under Limits.
 
 ### Future roadmap
-- Merge upstream contributions (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
+- Get upstream contributions reviewed and merged (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
 - Add caller-bound argument validation helpers in OpenMinion policies so validators can pin submitted code hashes before execution.
 - Expand deterministic sandbox rules and support batch subnet task queueing for continuous Cortensor validator nodes.
 
@@ -121,4 +121,4 @@ SENTINEL_MODEL=gpt-oss:20b-cloud uv run sentinel --live   # any local OpenAI-com
 
 ## Architecture diagrams
 
-See [README.md](README.md#architecture) for the flowchart, sequence diagram, and state diagram.
+The diagram is `docs/architecture_diagram.png`, shown at the top of the README.
