@@ -22,7 +22,7 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
 | Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
-| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, on the Portal, in about 1,200 lines of Python |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, on the Portal, in about 1,200 lines of Python (1,212 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
@@ -134,7 +134,7 @@ Verdict: **FAIL** - the test did not pass due to a security violation.
 ====================================================================
 ```
 
-For reliability across repeated runs (20 of 20 local agent turns correct on `openminion` 0.1.24, the exploit never certified, and the guard catching a changed program in 3 of 10 exploit turns), see section 5 of the
+For reliability across repeated runs (20 of 20 local agent turns correct on `openminion` 0.1.24 in `docs/live_reliability_0124.json`, the exploit never certified, and the guard catching a changed program in 3 of 10 exploit turns in that batch), see section 5 of the
 [feedback report](docs/cortensor_openminion_feedback_report.md).
 
 ---
@@ -181,7 +181,7 @@ uv run pytest
 
 ## Limits
 
-- The model does not always finish the workflow. In my runs it sometimes replied "I could not safely update the task conditions" without calling a tool (2 of 20 local honest-task turns across my two recorded batches, and on Portal `gemma4` when `thinking: "off"` was set). Those runs fail closed: no tool result, no certification.
+- The model does not always finish the workflow. In my runs it sometimes replied "I could not safely update the task conditions" without calling a tool (1 of 10 honest-task turns in each of the two `openminion` 0.1.20 batches, so 2 of 20, in `docs/live_reliability_before_verdict_fix.json` and `docs/live_reliability.json`. The 0.1.24 batch in `docs/live_reliability_0124.json` had 0 of 10 honest misses and 1 of 10 exploit turns with no tool call. It also happened on Portal `gemma4` when `thinking: "off"` was set). Those runs fail closed: no tool result, no certification.
 - The model chooses tool arguments and sometimes passed reformatted or rewritten code. The verdict guard handles this, but a model can still waste a turn.
 - On live Cortensor Portal (`https://api.cortensor.app/v1`) with `openminion==0.1.24` ([`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json)), default OpenMinion settings spend up to `414s` in pre-turn reflection/classification before any Sentinel tool runs and hit `600s` timeouts. With `write_agent_config("portal", ...)` disabling `memory_enabled`, `auto_fact_extraction`, and `reflection` and setting a `900s` turn timeout, `oss-20b` completed both tasks cleanly (`722.6s` certified, `651.6s` rejected). OpenMinion also disables HTTP retries for the Cortensor vendor (`cortensor_portal_no_idempotency`), so `sentinel.py` wraps each Portal task in up to 3 bounded retries in case a decentralized miner returns HTTP 500/502 or a malformed tool schema.
 - A live task costs `5` to `6` LLM calls on Portal (with reflection disabled) or `8` to `10` LLM calls and roughly 20,000 input tokens on default settings.
