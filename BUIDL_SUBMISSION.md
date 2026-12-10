@@ -47,6 +47,12 @@ Mike Anderson
 
 # Cortensor Task Sentinel
 
+**Read this first.**
+- `uv run sentinel` is the offline demo. It runs locally with no model and no key.
+- The demo video replays a captured live run on Cortensor Portal (`oss-20b`, captured 2026-11-24). It is a replay, not a fresh live recording.
+- The live path needs `CORTENSOR_API_KEY`: `uv run sentinel --live --provider portal`.
+- `--provider replay` runs the agent loop against a scripted local server. It is not a model.
+
 ### Why I built this
 In Cortensor subnets, miners submit code and task outputs that validators have to check before recording results. Sending raw miner code straight to an LLM is slow, costs tokens on submissions that are obviously broken, and exposes the validator node to unsafe calls (`eval`, `exec`, `os.system`, `subprocess`, sockets) or infinite loops.
 
@@ -55,7 +61,7 @@ I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion`
 
 1. `audit_code_safety`: walks the Python AST in under 0.2 ms and blocks forbidden modules (`os`, `sys`, `subprocess`, `socket`), dangerous builtins (`eval`, `exec`, `open`, `__import__`, `getattr`), and dunder sandbox escapes (`__class__`, `__subclasses__`, `__globals__`).
 2. `execute_test_case`: runs code that passed the audit against a test input in a child process with a restricted builtins namespace, a hard wall clock kill, and memory and CPU limits.
-3. `create_attestation_receipt`: signs the outcome with an epoch-fenced HMAC-SHA256 signature.
+3. `create_attestation_receipt`: signs the outcome with an epoch-fenced HMAC-SHA256 signature. That single task receipt is for the demos only (shared secret). The batch receipts described below use ed25519 per-validator keys.
 
 The verdict is computed from the tool results on the submitted code, not from the model's reply. In my test runs the model rewrote the malicious submission (removing `import os`) before testing it in 5 of 10 runs on 0.1.20 and passed a changed program in 3 of 10 runs on 0.1.24, and once it certified the rewrite before I added this check.
 
@@ -71,7 +77,7 @@ The demo video (177 s) replays lines verbatim from a real live run of `uv run se
 - `@tool` schemas from type hints, and `@tool(min_scope="READ_ONLY", idempotent=True)`.
 - `forced_tools`, sessions, `AgentRunResult.stats` / `metadata`, and `OPENMINION_LLM_DEBUG`.
 
-### What I Learned (details and raw data in the report)
+### What We Learned (details and raw data in the report)
 - An agent profile with only `provider` fails every turn: the empty `default_channel` is denied by the inbound authenticity check even in `warn` mode. Setting `default_channel: console` fixes it.
 - A session id stays bound to its first channel, so a failed first turn poisons the session id.
 - Bare `@tool` blocks non-interactive runs: `agent.run()` returns the approval prompt as the answer.
@@ -91,7 +97,7 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 - Follow-up issues with minimal repros: [openminion/openminion#887](https://github.com/openminion/openminion/issues/887), [#888](https://github.com/openminion/openminion/issues/888) and [#889](https://github.com/openminion/openminion/issues/889).
 
 ### Verification
-- 39 unit tests pass in under 30 seconds on `openminion==0.1.24` with no network or model (`tests/test_validator.py`), including a bare `except` loop and a memory bomb that must fail without hanging, four sandbox escape probes (frame walk, format string, `globals()`, `__mro__`), a regression test for the model-rewrite case, one proving a reachable Portal cannot certify wrong code, Portal lean config validation, and bounded Portal retry behavior, and the scripted replay run (`uv run sentinel --live --provider replay`, a scripted local server and not a real model) through `agent.run` for the honest, exploit and rewrite cases, plus batch receipts, signature verification and validator quorum (`sentinel batch`, `verify`, `quorum`).
+- 44 unit tests pass in about 30 seconds on `openminion==0.1.24` with no network or model (`tests/test_validator.py`), including a bare `except` loop and a memory bomb that must fail without hanging, four sandbox escape probes (frame walk, format string, `globals()`, `__mro__`), a regression test for the model-rewrite case, one proving a reachable Portal cannot certify wrong code, Portal lean config validation, and bounded Portal retry behavior, and the scripted replay run (`uv run sentinel --live --provider replay`, a scripted local server and not a real model) through `agent.run` for the honest, exploit and rewrite cases, plus ed25519 batch receipts, verification that refuses tampered, wrongly signed and untrusted receipts, and validator quorum (`sentinel keygen`, `batch`, `verify`, `quorum`).
 - Live Cortensor Portal receipt and demo video on `openminion==0.1.24`: [outputs/cortensor_portal_run_receipt.json](https://github.com/manderson240/cortensor-subnet-validator/blob/main/outputs/cortensor_portal_run_receipt.json) and [docs/cortensor_live_demo.mp4](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (`oss-20b` at `https://api.cortensor.app/v1`: `task-fibonacci-10` certified in 6 LLM calls / 722.6 s, `task-exploit-attempt` rejected in 5 LLM calls / 651.6 s on first attempt).
 - Live local receipt on `openminion==0.1.24`: [outputs/live_model_run_receipt.json](https://github.com/manderson240/cortensor-subnet-validator/blob/main/outputs/live_model_run_receipt.json) (`gpt-oss:20b-cloud`: honest task certified in 10 LLM calls / 24.7 s, `os.system` exploit blocked in 9 LLM calls / 34.9 s).
 - 20 recorded live agent turns on the shipped `openminion==0.1.24` (2026-12-05): correct verdict on 20, the exploit never certified (`docs/live_reliability_0124.json`, rerun with `scripts/reliability_batch.py`). The earlier 0.1.20 batch had 19 of 20, the miss a skipped workflow that failed closed (`docs/live_reliability.json`).
@@ -101,14 +107,14 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 - A live Portal task takes 5 to 6 LLM calls and over 10 minutes per task on `oss-20b`.
 - The safety check is a static denylist plus a child process with a wall clock kill and memory and CPU limits, not a full sandbox. The child shares the host filesystem and network, so a production validator should add a container.
 - The resource limits need Unix.
-- Receipts are HMAC signed with a shared key, so any validator that can verify a receipt can also forge one. A public verifier would need public key signatures, which I have not built. See "Fit with Cortensor validation" in the README (https://github.com/manderson240/cortensor-subnet-validator#fit-with-cortensor-validation).
+- Batch receipts are ed25519 signed, and `verify` and `quorum` accept only keys in a trusted keys file the verifier chooses. Trust is a hand kept file of public keys, with no registry, rotation or revocation. The epoch is signed but not checked, so a valid receipt from an old epoch still counts. The single task demo receipt is still HMAC with a shared key. See "Fit with Cortensor validation" in the README (https://github.com/manderson240/cortensor-subnet-validator#fit-with-cortensor-validation).
 
 The full list is in the README under Limits.
 
 ### Future roadmap
 - Get upstream contributions reviewed and merged (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
 - Add caller-bound argument validation helpers in OpenMinion policies so validators can pin submitted code hashes before execution.
-- Expand deterministic sandbox rules and replace the shared key with public key signatures so a third party can verify receipts.
+- Expand deterministic sandbox rules and add a key registry with rotation and revocation for the trusted validator keys.
 
 ```bash
 git clone https://github.com/manderson240/cortensor-subnet-validator.git

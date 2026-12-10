@@ -18,7 +18,7 @@ Every number below comes from a run I recorded. Raw data is in the repo:
 
 Cortensor Task Sentinel checks code that miners submit to a Cortensor subnet. An `openminion.Agent`
 backed by a real model receives the task and decides which tools to call: an AST safety audit, a
-time-limited test run, and an HMAC-signed receipt. The verdict is computed from the tool results on
+time-limited test run, and a signed receipt (HMAC for the single task demo receipt, ed25519 for the batch receipts that `sentinel verify` and `quorum` check against trusted public keys). The verdict is computed from the tool results on
 the submitted code, not from the model's reply.
 
 `uv run sentinel --live` runs one honest and one malicious submission through the agent.
@@ -214,7 +214,9 @@ the submitted code, not from the model's reply.
 
 ---
 
-## 4. What I Learned
+## 4. What We Learned
+
+These are the points I would give another builder, from the findings above.
 
 1. **Bind what the model inspects.** Letting the model orchestrate tools is useful, but security
    checks need their inputs fixed by the caller. A `bound_args`-style option would make this the

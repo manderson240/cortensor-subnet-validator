@@ -1,16 +1,22 @@
 # Cortensor Task Sentinel
 
+**Read this first.**
+- `uv run sentinel` is the offline demo. It runs locally with no model and no key.
+- The demo video replays a captured live run on Cortensor Portal (`oss-20b`, captured 2026-11-24). It is a replay, not a fresh live recording.
+- The live path needs `CORTENSOR_API_KEY`: `uv run sentinel --live --provider portal`.
+- `--provider replay` runs the agent loop against a scripted local server. It is not a model.
+
 <p align="center">
   <img src="docs/cortensor_task_sentinel_logo.png" alt="Cortensor Task Sentinel Logo" width="160" />
 </p>
 
 A subnet task verification agent I built with the OpenMinion 0.1 Python SDK (`openminion` v0.1.24, first prototyped on v0.1.20) for [Cortensor Hackathon #5 on DoraHacks (ID: 2418)](https://dorahacks.io/hackathon/2418/detail).
 
-Miners in a Cortensor subnet submit code that validators have to check before recording results. An OpenMinion agent backed by a real model takes each submission and decides which tools to call: a static AST safety audit, a time-limited test run, and an HMAC-signed receipt. The verdict is computed from the tool results on the submitted code, never from the model's reply, because in my test runs the model sometimes rewrote the code it was checking (see Limits).
+Miners in a Cortensor subnet submit code that validators have to check before recording results. An OpenMinion agent backed by a real model takes each submission and decides which tools to call: a static AST safety audit, a time-limited test run, and a signed receipt. The verdict is computed from the tool results on the submitted code, never from the model's reply, because in my test runs the model sometimes rewrote the code it was checking (see Limits).
 
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)
 
-Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
+Demo video (177 s, 2560x1440, narrated, replays a captured live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
 
 ---
 
@@ -21,12 +27,12 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 | Functionality and useful outcome (25%) | `uv run sentinel` certifies an honest submission and rejects one that imports `os`, with signed receipts. A real model run on Cortensor Portal is in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json) and [`docs/live_run_capture.jsonl`](docs/live_run_capture.jsonl) |
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
 | Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
-| Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
-| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel batch`, `verify` and `quorum` run it over a file of tasks with signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,700 lines of Python (1,699 lines in `src/cortensor_validator/`) |
+| Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What We Learned |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel keygen`, `batch`, `verify` and `quorum` run it over a file of tasks with ed25519 signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,800 lines of Python (1,761 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
-| Checklist: Building Blocks Tested and What We Learned notes | Report sections 2 and 4, summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
+| Checklist: Building Blocks Tested and What We Learned notes | The two sections below, in full in report sections 2 and 4, and summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
 | Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted. Four of the eight reviews requested changes (three within the first ten hours, and one on 2026-11-24 about a rewrite that shortened variable names), and I made each change. The [latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6273848014) on 2026-12-10 accepts the diff and the rebase, and all hosted checks on that head passed when I looked on 2026-12-10. The maintainer is still holding changes to the tool and execution core, and green checks do not lift that hold. The PR is not merged yet |
 
 Two commands, no network, no model. Output from my run on 2026-12-10 (the session id and the millisecond figure vary):
@@ -45,7 +51,7 @@ uv run pytest -q
 ```
 
 ```text
-39 passed in 26.38s
+44 passed in 27.54s
 ```
 
 ### OpenMinion SDK features used
@@ -92,11 +98,16 @@ uv run sentinel --live --provider replay --scenario rewrite
 uv run sentinel
 uv run sentinel --code-file path/to/proposal.py --task-id task-custom-01 --input 10 --expected 55 --json
 
-# Batch, receipts and quorum, no model. Each validator uses its own CORTENSOR_VALIDATOR_ID and the shared CORTENSOR_SECRET_KEY
-CORTENSOR_VALIDATOR_ID=val-a uv run sentinel batch examples/tasks.jsonl --out a.jsonl
-CORTENSOR_VALIDATOR_ID=val-b uv run sentinel batch examples/tasks.jsonl --out b.jsonl
-uv run sentinel verify a.jsonl
-uv run sentinel quorum a.jsonl b.jsonl --min 2
+# Batch, receipts and quorum, no model. Each validator has its own ed25519 key pair and its own CORTENSOR_VALIDATOR_ID.
+# keygen writes val-a.key (private, mode 0600, never commit it) and val-a.key.pub (public).
+uv run sentinel keygen val-a.key
+uv run sentinel keygen val-b.key
+# The verifier chooses whom to trust: one public key per line. A key inside a receipt is never trusted on its own.
+cat val-a.key.pub val-b.key.pub > trusted.txt
+CORTENSOR_VALIDATOR_ID=val-a uv run sentinel batch examples/tasks.jsonl --key val-a.key --out a.jsonl
+CORTENSOR_VALIDATOR_ID=val-b uv run sentinel batch examples/tasks.jsonl --key val-b.key --out b.jsonl
+uv run sentinel verify a.jsonl --trusted trusted.txt
+uv run sentinel quorum a.jsonl b.jsonl --trusted trusted.txt --min 2
 
 # Tests (no network, no model)
 uv run pytest
@@ -160,7 +171,7 @@ The tools are `@tool(min_scope="READ_ONLY", idempotent=True)` functions in [`src
 1. `audit_code_safety` parses the submission with Python's `ast` module and rejects it if it imports a blocked module (`os`, `sys`, `subprocess`, `socket`, `ctypes`, `pickle`, and others), calls a blocked builtin (`eval`, `exec`, `open`, `__import__`, `getattr`, and others), or touches a dunder attribute used for sandbox escapes (`__class__`, `__subclasses__`, `__globals__`, `__code__`). The lists live in [`verifier.py`](src/cortensor_validator/verifier.py).
 2. `execute_test_case` runs code that passed the audit against an input and expected output. It runs the code in a child process with a restricted builtins namespace, a hard wall clock kill from the parent, and `RLIMIT_AS` (512 MB) and `RLIMIT_CPU` set in the child. A loop that swallows exceptions or a memory bomb fails the test case with an error string, it never hangs or kills the validator.
 3. `verify_via_hosted_portal` reports whether the Cortensor Portal API answers with your key and runs the test locally. Portal is an OpenAI-compatible model endpoint, so a reachable Portal is never treated as a verdict. (An earlier version did treat it as one. That is fixed and covered by `test_reachable_portal_does_not_certify_wrong_code`.) The live agent does not use this tool.
-4. `create_attestation_receipt` signs the result with HMAC-SHA256 over task ID, validator ID, epoch, outcome, and timestamp. See [`attestation.py`](src/cortensor_validator/attestation.py).
+4. `create_attestation_receipt` signs the result with HMAC-SHA256 over task ID, validator ID, epoch, outcome, and timestamp. This single task receipt is for the local and live demos only: it uses a shared secret, so whoever can verify it can forge it. The batch receipts below use ed25519 instead. See [`attestation.py`](src/cortensor_validator/attestation.py).
 
 The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, test and signing without a model.
 
@@ -174,11 +185,12 @@ Cortensor's docs say validation nodes verify the results of AI tasks and that "M
 
 I did not find code execution tasks in those pages, so I do not claim Cortensor runs code tasks today. Code submissions need an executable check, and that is what Sentinel adds. I map it onto the flow above like this:
 
-1. `sentinel batch tasks.jsonl --out receipts.jsonl` checks each task (fields `task_id`, `code`, `input`, `expected`) with the deterministic path and writes one receipt per task. A receipt has `task_id`, `validator_id` (from `CORTENSOR_VALIDATOR_ID`), `epoch`, `outcome`, `code_hash` (SHA-256 of the submitted code), `timestamp_ns` and an HMAC-SHA256 `signature`. [`examples/tasks.jsonl`](examples/tasks.jsonl) has an honest task, an exploit, a wrong answer and a timeout.
-2. `sentinel verify receipts.jsonl` rechecks every signature and exits nonzero if any receipt was edited, for example an outcome flipped or a code hash changed.
-3. `sentinel quorum a.jsonl b.jsonl --min N` groups receipts by task and code hash, drops invalid signatures, counts one vote per validator and reports `ACCEPT`, `REJECT` or `NO_QUORUM`. It exits 1 if any task has no quorum and prints how many receipts it dropped for a bad signature. It does not check the epoch or timestamp, so an old valid receipt still counts. The same task id with a different code hash is a different group, so receipts for different programs never count together.
+0. `sentinel keygen val-a.key` writes an ed25519 private key to `val-a.key` (mode 0600, it refuses to overwrite) and the public key to `val-a.key.pub`. Keep the private key out of git. The tests generate their keys at test time and no key is committed.
+1. `sentinel batch tasks.jsonl --key val-a.key --out receipts.jsonl` checks each task (fields `task_id`, `code`, `input`, `expected`) with the deterministic path and writes one receipt per task. A receipt has `task_id`, `validator_id` (from `CORTENSOR_VALIDATOR_ID`), `epoch`, `outcome`, `code_hash` (SHA-256 of the submitted code), `timestamp_ns`, the validator's `public_key` and an ed25519 `signature` over all of those fields. [`examples/tasks.jsonl`](examples/tasks.jsonl) has an honest task, an exploit, a wrong answer and a timeout.
+2. `sentinel verify receipts.jsonl --trusted trusted.txt` accepts a receipt only if its `public_key` is listed in the trusted file and the signature verifies against it. It exits nonzero if any receipt was edited, signed by a different key, or comes from a key the verifier does not trust. The verifier holds no secret, so it cannot forge a receipt.
+3. `sentinel quorum a.jsonl b.jsonl --trusted trusted.txt --min N` groups receipts by task and code hash, drops receipts that are forged or from an untrusted key, counts one vote per public key and reports `ACCEPT`, `REJECT` or `NO_QUORUM`. A key that signed both outcomes for the same task and code hash loses its vote. It exits 1 if any task has no quorum and prints how many receipts it dropped. It does not check the epoch or timestamp, so an old valid receipt still counts. The same task id with a different code hash is a different group, so receipts for different programs never count together.
 
-Limit: the receipts are HMAC signed with a shared key (`CORTENSOR_SECRET_KEY`), so every validator that can verify a receipt can also forge one. That fits validators that trust each other and share a key. A public verifier would need signatures with public keys, which I have not built. The quorum rule is a plain count of agreeing validators, not Cortensor's scoring or pooling, and nothing here talks to the Cortensor network.
+Limits: trust is a file of public keys that the verifier maintains by hand, so there is no key registry, rotation or revocation. The epoch is signed but not checked, so a valid receipt from an old epoch still counts. The quorum rule is a plain count of agreeing validators, not Cortensor's scoring or pooling, and nothing here talks to the Cortensor network.
 
 ---
 
@@ -188,12 +200,31 @@ Limit: the receipts are HMAC signed with a shared key (`CORTENSOR_SECRET_KEY`), 
 |---|---|---|
 | `CORTENSOR_VALIDATOR_ID` | Validator node identifier | `val-cortensor-01` |
 | `CORTENSOR_EPOCH` | Current epoch, included in each signature | `1` |
-| `CORTENSOR_SECRET_KEY` | HMAC signing key. Set your own. The default is for local demos only. | `cortensor_subnet_secret_key_2026` |
+| `CORTENSOR_SECRET_KEY` | HMAC key for the single task demo receipts only. Not used by `batch`, `verify` or `quorum`, which use ed25519 keys. The default is for local demos only. | `cortensor_subnet_secret_key_2026` |
 | `SENTINEL_MODEL` | Model id for `--live` (required for the `local` preset) | unset |
 | `SENTINEL_BASE_URL` | OpenAI-compatible base URL for `--live` | `http://localhost:11434/v1` (local), `https://api.cortensor.app/v1` (portal) |
 | `SENTINEL_API_KEY` | Key for the `local` preset, if your server needs one | unset |
 | `CORTENSOR_API_KEY` | Key for the `portal` preset and the Portal reachability check | unset |
 | `CORTENSOR_BASE_URL` | Hosted API base URL | `https://api.cortensor.app` |
+
+---
+
+## Building Blocks Tested
+
+- `Agent` and `agent.run()` with a generated config file that points the OpenAI-compatible provider at a local Ollama server or at Cortensor Portal.
+- `@tool` schemas from type hints, and `@tool(min_scope="READ_ONLY", idempotent=True)`.
+- `forced_tools`, sessions, `AgentRunResult.stats` and `metadata`, and `OPENMINION_LLM_DEBUG`.
+
+The full table with what worked and what broke is in section 2 of the [feedback report](docs/cortensor_openminion_feedback_report.md).
+
+## What We Learned
+
+- I found that a model asked to check code sometimes rewrites it first, so I bind the verdict to the submitted program and not to the model's reply.
+- I found that a minimal config fails until `default_channel` is set, and that bare `@tool` blocks non-interactive runs.
+- I measured 8 to 10 LLM calls per three-tool check on default settings, and I cut that to 5 or 6 on Portal by turning off pre-turn reflection and memory extraction.
+- I found a circular import in `openminion.modules.tool.executor` and sent a fix (see For judges).
+
+Details, repro steps and raw data are in sections 3 and 4 of the [feedback report](docs/cortensor_openminion_feedback_report.md) and in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md).
 
 ---
 
@@ -203,7 +234,7 @@ Limit: the receipts are HMAC signed with a shared key (`CORTENSOR_SECRET_KEY`), 
 uv run pytest
 ```
 
-39 test cases from 36 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in under 30 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, signature verification with tampered receipts, and quorum for agreement, disagreement, too few validators and mismatched code hashes, plus a check that every source line cited in these docs still holds the code it names.
+44 test cases from 41 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in about 30 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
 
@@ -221,7 +252,7 @@ uv run pytest
 
 - Get upstream contributions reviewed and merged (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
 - Add caller-bound argument validation helpers in OpenMinion policies so validators can pin submitted code hashes before execution.
-- Expand deterministic sandbox rules and replace the shared key with public key signatures so a third party can verify receipts.
+- Expand deterministic sandbox rules and add a key registry with rotation and revocation for the trusted validator keys.
 
 ## Hackathon deliverables
 
