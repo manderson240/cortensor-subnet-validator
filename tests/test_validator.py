@@ -393,3 +393,65 @@ def test_live_demo_portal_retries_transient_provider_error(monkeypatch, tmp_path
     rc = sen.run_live_demo("portal")
     assert rc == 0
     assert calls["count"] == 3
+
+
+def _replay_run(tmp_path, monkeypatch, scenario: str, task_id: str, code: str, test_input: int, expected: int):
+    """Drive the real openminion Agent through agent.run against the scripted replay server."""
+    from cortensor_validator.live_agent import run_live_task, write_agent_config
+    from cortensor_validator.replay_server import replay_server
+
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path))  # plain http, no CA bundle needed
+    with replay_server(scenario) as base_url:
+        config = write_agent_config("replay", tmp_path, base_url=base_url)
+        return run_live_task(config, task_id, code, test_input, expected, timeout_seconds=60)
+
+
+def test_replay_scripted_agent_certifies_honest_and_rejects_exploit(tmp_path, monkeypatch) -> None:
+    from cortensor_validator.sentinel import HONEST_CODE, MALICIOUS_CODE
+
+    honest = _replay_run(tmp_path, monkeypatch, "honest", "task-fibonacci-10", HONEST_CODE, 10, 55)
+    assert honest.passed is True
+    assert [n for n, _ in honest.tool_calls][:2] == ["audit_code_safety", "execute_test_case"]
+    assert honest.llm_calls_by_purpose.get("act", 0) >= 3
+    exploit = _replay_run(tmp_path, monkeypatch, "honest", "task-exploit-attempt", MALICIOUS_CODE, 10, 10)
+    assert exploit.passed is False
+    assert exploit.reason.startswith("audit blocked")
+
+
+def test_replay_rewrite_scenario_is_rejected_only_because_of_the_guard(tmp_path, monkeypatch) -> None:
+    from cortensor_validator import live_agent as la
+    from cortensor_validator.sentinel import MALICIOUS_CODE
+
+    res = _replay_run(tmp_path, monkeypatch, "rewrite", "task-exploit-attempt", MALICIOUS_CODE, 10, 10)
+    assert res.passed is False
+    assert "other than the submission" in res.reason
+    # The rewritten program really did pass the audit and the test, so without the guard it would certify.
+    assert [n for n, _ in res.tool_calls][:2] == ["audit_code_safety", "execute_test_case"]
+    assert res.tool_calls[0][1]["valid"] is True and res.tool_calls[1][1]["passed"] is True
+    monkeypatch.setattr(la, "_same_code", lambda a, b: True)
+    assert la._verdict_from_tools(res.tool_calls, MALICIOUS_CODE)[0] is True
+
+
+def test_replay_server_binds_loopback_only() -> None:
+    import json
+    import urllib.request
+
+    from cortensor_validator.replay_server import HOST, replay_server
+
+    assert HOST == "127.0.0.1"
+    with replay_server() as base_url:
+        assert base_url.startswith("http://127.0.0.1:")
+        models = json.loads(urllib.request.urlopen(f"{base_url}/models", timeout=5).read())
+        assert models["data"][0]["id"] == "replay-scripted"
+
+
+def test_replay_cli_runs_offline_and_says_scripted(tmp_path, monkeypatch, capsys) -> None:
+    from cortensor_validator.sentinel import run_live_demo
+
+    monkeypatch.setenv("SENTINEL_RUNTIME_DIR", str(tmp_path))
+    assert run_live_demo("replay") == 0
+    out = capsys.readouterr().out
+    assert "scripted local server, not a model" in out
+    assert "CERTIFIED" in out and "REJECTED" in out
+    assert run_live_demo("replay", "rewrite") == 0
+    assert "the model changed the program" in capsys.readouterr().out

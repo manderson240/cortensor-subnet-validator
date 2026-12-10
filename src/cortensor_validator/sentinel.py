@@ -224,17 +224,35 @@ def _run_task_with_retries(
     raise last_exc
 
 
-def run_live_demo(provider: str) -> int:
-    """Run the honest and the malicious task through a real model via OpenMinion."""
+def run_live_demo(provider: str, scenario: str = "honest") -> int:
+    """Run the honest and the malicious task through the OpenMinion agent loop.
+
+    The replay provider starts a scripted server on 127.0.0.1 for the run, so the
+    real Agent and agent.run() path works offline. It is not a model.
+    """
+    if provider != "replay":
+        return _run_live_demo(provider)
+    from cortensor_validator.replay_server import replay_server
+
+    # The scripted server speaks plain http, so no CA bundle is needed. Pointing the
+    # HTTP client at an empty directory keeps the offline run independent of one.
+    os.environ.setdefault("SSL_CERT_DIR", str(Path(os.getenv("SENTINEL_RUNTIME_DIR", ".sentinel-runtime"))))
+    with replay_server(scenario) as base_url:
+        return _run_live_demo(provider, base_url=base_url, scenario=scenario)
+
+
+def _run_live_demo(provider: str, base_url: str | None = None, scenario: str = "honest") -> int:
     from cortensor_validator import openminion_agent as om
     from cortensor_validator.live_agent import run_live_task, write_agent_config
     from cortensor_validator.openminion_agent import query_hosted_portal
 
     runtime_dir = Path(os.getenv("SENTINEL_RUNTIME_DIR", ".sentinel-runtime"))
-    config_path = write_agent_config(provider, runtime_dir)
+    config_path = write_agent_config(provider, runtime_dir, base_url=base_url)
     cfg = json.loads(config_path.read_text())["providers"]["openai"]
     print("=" * 68, flush=True)
     print("  CORTENSOR TASK SENTINEL, live model run (OpenMinion 0.1 SDK)", flush=True)
+    if provider == "replay":
+        print(f"  replay: a scripted local server, not a model (scenario={scenario})", flush=True)
     print(f"  provider={provider}  model={cfg['model']}  base_url={cfg['base_url']}", flush=True)
     if provider == "portal":
         probe = query_hosted_portal(base_url=cfg["base_url"].removesuffix("/v1"))
@@ -281,7 +299,10 @@ def run_live_demo(provider: str) -> int:
         )
         # A rejection only counts if it came from the tools on the submission, not from
         # the model skipping or rewriting (those reasons start with "model ").
-        handled = res.passed == want and not res.reason.startswith("model ")
+        rewrote = "other than the submission" in res.reason
+        if rewrote:
+            print("    guard      the model changed the program, so the verdict is not the submitted code's", flush=True)
+        handled = res.passed == want and (not res.reason.startswith("model ") or (scenario == "rewrite" and rewrote))
         if not handled:
             print("    NOTE       agent did not complete the workflow on this task (fails closed)", flush=True)
         all_as_expected &= handled
@@ -350,11 +371,12 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Output machine-readable JSON receipt")
     parser.add_argument("--quiet", action="store_true", help="Quiet mode")
     parser.add_argument("--live", action="store_true", help="Run the demo tasks through a real model via the OpenMinion agent")
-    parser.add_argument("--provider", choices=["local", "portal"], default="local", help="Model provider preset for --live")
+    parser.add_argument("--provider", choices=["local", "portal", "replay"], default="local", help="Model provider preset for --live (replay is a scripted local server, not a model)")
+    parser.add_argument("--scenario", choices=["honest", "rewrite"], default="honest", help="Replay script: honest, or rewrite (the scripted model drops the forbidden import)")
     args = parser.parse_args()
 
     if args.live:
-        sys.exit(run_live_demo(args.provider))
+        sys.exit(run_live_demo(args.provider, args.scenario))
 
     if args.code_file is not None:
         sys.exit(

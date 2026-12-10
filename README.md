@@ -20,9 +20,9 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 |---|---|
 | Functionality and useful outcome (25%) | `uv run sentinel` certifies an honest submission and rejects one that imports `os`, with signed receipts. A real model run on Cortensor Portal is in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json) and [`docs/live_run_capture.jsonl`](docs/live_run_capture.jsonl) |
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
-| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
+| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
-| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, on the Portal, in about 1,200 lines of Python (1,212 lines in `src/cortensor_validator/`) |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, on the Portal, in about 1,500 lines of Python (1,536 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
@@ -45,7 +45,7 @@ uv run pytest -q
 ```
 
 ```text
-29 passed in 3.72s
+33 passed in 9.46s
 ```
 
 ### OpenMinion SDK features used
@@ -81,6 +81,12 @@ SENTINEL_BASE_URL=http://localhost:8000/v1 SENTINEL_MODEL=<model-id> uv run sent
 
 # Cortensor Portal preset (oss-20b at https://api.cortensor.app/v1), needs CORTENSOR_API_KEY
 uv run sentinel --live --provider portal
+
+# Offline agent loop, no model and no key: the real openminion.Agent and agent.run() against a
+# scripted server on 127.0.0.1. Replay is a scripted model, not a real one.
+uv run sentinel --live --provider replay
+# The scripted model rewrites the exploit (drops `import os`), and the guard still rejects it
+uv run sentinel --live --provider replay --scenario rewrite
 
 # Deterministic path without a model (fast, no tokens)
 uv run sentinel
@@ -152,6 +158,8 @@ The tools are `@tool(min_scope="READ_ONLY", idempotent=True)` functions in [`src
 
 The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, test and signing without a model.
 
+`--provider replay` starts a small stdlib HTTP server in [`replay_server.py`](src/cortensor_validator/replay_server.py), bound to 127.0.0.1 on a free port and stopped when the run ends. It speaks the OpenAI chat completions shape, answers every call OpenMinion makes (entry, classify, act, judge, reflect) and scripts tool calls only for act calls. It refuses any client that is not on loopback. It is scripted, so it shows the agent loop, the tool calls and the rewrite guard, and it says nothing about how a real model behaves. The real model runs are the Portal and local ones above.
+
 ---
 
 ## Configuration
@@ -175,7 +183,7 @@ The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, t
 uv run pytest
 ```
 
-29 tests in [`tests/test_validator.py`](tests/test_validator.py), passing in under 5 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, and the generated agent config.
+33 tests in [`tests/test_validator.py`](tests/test_validator.py), passing in about 10 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed).
 
 ---
 
