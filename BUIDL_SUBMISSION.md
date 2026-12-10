@@ -33,7 +33,7 @@ Mike Anderson
 
 ### Links
 - GitHub: https://github.com/manderson240/cortensor-subnet-validator
-- Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortensor Portal `oss-20b` run): https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4
+- Demo video (183 s, 2560x1440, narrated, includes a replay of a real live Cortensor Portal `oss-20b` run): https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4
 - SDK feedback report: https://github.com/manderson240/cortensor-subnet-validator/blob/main/docs/cortensor_openminion_feedback_report.md
 - Logo (1024x1024 PNG): `docs/cortensor_task_sentinel_logo.png`
 
@@ -65,7 +65,7 @@ I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion`
 
 The verdict is computed from the tool results on the submitted code, not from the model's reply. In my test runs the model rewrote the malicious submission (removing `import os`) before testing it in 5 of 10 runs on 0.1.20 and passed a changed program in 3 of 10 runs on 0.1.24, and once it certified the rewrite before I added this check.
 
-The demo video (177 s) replays lines verbatim from a real live run of `uv run sentinel --live --provider portal` against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`), captured on 2026-11-24 and saved in `docs/live_run_capture.jsonl`. The offline sentinel demo and `uv run pytest -q` were run fresh when I rendered the video on 2026-12-01, so it shows 29 passed. That render predates `sentinel batch`, `verify` and `quorum`, and the suite has grown since, so run `uv run pytest -q` for the current count.
+The demo video (183 s) replays lines verbatim from a real live run of `uv run sentinel --live --provider portal` against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`), captured on 2026-11-24 and saved in `docs/live_run_capture.jsonl`. The test suite, the offline sentinel demo, `sentinel keygen`, `batch`, `verify` and `quorum` were run fresh when I rendered the video on 2026-12-10, so it shows 50 passed and a receipt from an untrusted key being refused.
 
 ### Visual Architecture & Live Terminal Proof
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)

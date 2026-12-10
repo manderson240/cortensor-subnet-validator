@@ -16,7 +16,7 @@ Miners in a Cortensor subnet submit code that validators have to check before re
 
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)
 
-Demo video (177 s, 2560x1440, narrated, replays a captured live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
+Demo video (183 s, 2560x1440, narrated, replays a captured live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
 
 ---
 
@@ -26,7 +26,7 @@ Demo video (177 s, 2560x1440, narrated, replays a captured live Cortensor Portal
 |---|---|
 | Functionality and useful outcome (25%) | `uv run sentinel` certifies an honest submission and rejects one that imports `os`, with signed receipts. A real model run on Cortensor Portal is in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json) and [`docs/live_run_capture.jsonl`](docs/live_run_capture.jsonl) |
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
-| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
+| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 183 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What We Learned |
 | Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel keygen`, `batch`, `verify` and `quorum` run it over a file of tasks with ed25519 signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,800 lines of Python (1,761 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
@@ -256,7 +256,7 @@ uv run pytest
 
 ## Hackathon deliverables
 
-- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (177 s, 2560x1440, narrated). It replays lines verbatim from the real live run on Cortensor Portal `oss-20b` captured on 2026-11-24 by [`scripts/record_live_demo.py`](scripts/record_live_demo.py) (raw capture: `docs/live_run_capture.jsonl`), and shows fresh runs of `uv run sentinel` and `uv run pytest -q`
+- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (183 s, 2560x1440, narrated). It replays lines verbatim from the real live run on Cortensor Portal `oss-20b` captured on 2026-11-24 by [`scripts/record_live_demo.py`](scripts/record_live_demo.py) (raw capture: `docs/live_run_capture.jsonl`), and shows fresh runs of `uv run pytest -q`, `uv run sentinel`, `sentinel keygen`, `batch`, `verify` and `quorum` from the 2026-12-10 render
 - OpenMinion SDK feedback report: [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md)
 - Community Projects PR: [cortensor/community-projects#104](https://github.com/cortensor/community-projects/pull/104)
 - Upstream bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733), a circular import between `openminion.modules.tool.executor` and `openminion.modules.tool.registry`
