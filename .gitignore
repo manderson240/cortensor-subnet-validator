@@ -32,3 +32,6 @@ htmlcov/
 .DS_Store
 .sentinel-runtime/
 .openminion/
+
+# validator private keys from `sentinel keygen`
+*.key
