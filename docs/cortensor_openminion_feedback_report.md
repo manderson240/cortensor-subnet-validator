@@ -55,6 +55,11 @@ the submitted code, not from the model's reply.
 - This is not an SDK bug, but the SDK makes it easy to miss. **Suggestion**: a way to bind a tool
   argument to a value fixed by the caller for the turn (for example `Agent(..., bound_args={"code": submission})`),
   so the model can call the tool but cannot change what it inspects.
+- **Repro**
+  - Steps: (1) check out a commit before the verdict fix, where `_verdict_from_tools` read the last audit. (2) Run the exploit task (`import os`) through `sentinel --live` against `gpt-oss:20b-cloud` several times. (3) Compare the `code` argument of each logged tool call with the submission.
+  - Expected: every tool call inspects the submitted program, so the exploit is rejected.
+  - Actual: in 5 of 10 exploit turns the model passed a rewritten program without the import, and in the first batch one exploit run was certified.
+  - Evidence: per-turn rows in `docs/live_reliability_before_verdict_fix.json` and `docs/live_reliability.json`. Test `test_live_verdict_rejects_model_rewritten_code` replays the rewrite offline and needs no model. No secrets are involved.
 
 ### B. Minimal config: empty `default_channel` makes every turn fail, even in `warn` mode
 - With an agent profile that sets only `provider`, `agent.run()` raised
@@ -117,10 +122,16 @@ the submitted code, not from the model's reply.
   7 LLM calls and 90 s wall time.
 - **Suggestion**: a documented switch to skip freshness classification, judge and reflect for simple
   tool turns.
+- This is a cost observation, not a bug, so there is no repro block. The per-task counts are in the section 5 batch files.
 
 ### G. Default turn timeout is short for local models
 - The default turn timeout is 90 s. My first local run timed out at exactly 90.00 s while still
   working. Passing `timeout_seconds` to `run()` fixed it.
+- **Repro**
+  - Steps: (1) build the live agent against a slow local model. (2) Call `agent.run(prompt)` without `timeout_seconds`. (3) Time the turn.
+  - Expected: a turn that is still making progress is allowed to finish, or the default is documented next to `run()`.
+  - Actual: the turn stopped at 90.00 s while the model was still working.
+  - Evidence: the timing above only. No capture file was kept. The fix is the explicit `timeout_seconds` passed at `src/cortensor_validator/live_agent.py:186`.
 
 ### G2. `forced_tools` does not guarantee the forced call
 - With `forced_tools=["audit_code_safety"]`, 2 of 20 recorded turns ended with no tool call at all.
@@ -139,10 +150,16 @@ the submitted code, not from the model's reply.
 - Running with `config_path` created a 6.6 MB `.openminion/` directory in the working directory
   (task, memory, browser-playwright, policy, identity, storage and more), even though the config file
   lived elsewhere. Easy to commit by accident. I added it to `.gitignore`.
+- **Repro**
+  - Steps: (1) write the agent config to a separate directory. (2) Build `Agent(config_path=...)` from another working directory and run one turn. (3) List the working directory.
+  - Expected: runtime state lives next to the config file or in a documented user directory.
+  - Actual: a 6.6 MB `.openminion/` directory appears in the working directory.
+  - Evidence: the directory listing above. `.openminion/` is in this repo's `.gitignore`.
 
 ### I. Desktop dependencies on headless nodes
 - `openminion==0.1.20` pulls in terminal and desktop packages (`prompt-toolkit`, `send2trash`,
   `wcwidth`, `sophiagraph`) on a headless validator node.
+- This is a packaging observation, not a bug, so there is no repro block.
 
 ### J. Circular import between `modules.tool.executor` and `modules.tool.registry` (fixed upstream PR)
 - `from openminion.modules.tool.executor import ToolExecutionBatch` failed with a circular-import
@@ -151,7 +168,13 @@ the submitted code, not from the model's reply.
 - Bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733)
 - Fix PR: [openminion/openminion#734](https://github.com/openminion/openminion/pull/734). It defers the
   `ToolSpec` import and adds an isolated-import regression test.
-- The PR is open and I have no maintainer review to cite. I keep the branch rebased as `dev` moves, so
+- **Repro**
+  - Steps: `uv run python -c "from openminion.modules.tool.executor import ToolExecutionBatch"` in this repo, which pins PyPI `openminion==0.1.24`.
+  - Expected: the import succeeds, as it does when `openminion` is imported first.
+  - Actual: `ImportError: cannot import name 'ToolExecutionBatch' from partially initialized module 'openminion.modules.tool.executor' (most likely due to a circular import)`.
+  - Evidence: rerun on 2026-12-09 with 0.1.24, and on upstream `dev` `278d7978` the same day. The fix PR adds `tests/modules/tool/test_executor_import_cycle.py`, which fails on `dev` and passes on the PR head. No secrets are involved.
+- The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)),
+  and the source fix stayed accepted through each rebase ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). It is not merged yet. I keep the branch rebased as `dev` moves, so
   the current head and checks are on the PR itself.
   #733 stays open until a published release carries the fix.
 - Follow-up issues filed upstream from these findings, each with a minimal repro on `dev` `0c99b454` (2026-11-27): [#887](https://github.com/openminion/openminion/issues/887) (a `@tool` returning a dataclass or Pydantic model fails the turn while stats report 0 tool calls, finding 3E), [#888](https://github.com/openminion/openminion/issues/888) (opt-in HTTP retry for Cortensor Portal, since `runtime.provider_retry_max_attempts` is ignored there, finding 3L) and [#889](https://github.com/openminion/openminion/issues/889) (transcript recovery after a turn timeout hits a closed SQLite connection, finding 3L).
