@@ -6,7 +6,9 @@
              capture as above, so it needs CORTENSOR_API_KEY and takes as long as the Portal run, about
              25 minutes in November). Then the tests, the offline demo and keygen, batch, verify and quorum
              are run, and every scene is drawn from those runs. The Portal scenes show the run made during
-             this render, whatever its verdicts and exit code. Narration is spoken by kokoro-v1 on the
+             this render, whatever its verdicts and exit code, and a run that stops early is shown as
+             incomplete. The run is written to a scratch file and replaces docs/live_run_capture.jsonl
+             only once the video is built. Narration is spoken by kokoro-v1 on the
              local router at :13305. The preflight only reads GET /api/v1/health. If kokoro-v1 is not
              already loaded it exits 1 before the Portal run and never asks the router to load or evict.
   --dry-run  Builds the scenes and narration text from the existing capture file with no TTS, no ffmpeg,
@@ -28,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,7 +119,9 @@ def _redact_secret(text: str, secret: str | None) -> str:
     return text
 
 
-def capture(provider: str = "portal", during_render: bool = False) -> None:
+def capture(
+    provider: str = "portal", during_render: bool = False, path: Path = CAPTURE
+) -> None:
     """Record a real run. During a render a nonzero exit is kept and shown, not hidden."""
     env, model, base_url, commands = _build_capture_spec(provider)
     secret = env.get("CORTENSOR_API_KEY") if provider == "portal" else None
@@ -174,11 +179,11 @@ def capture(provider: str = "portal", during_render: bool = False) -> None:
         "exit_codes": exit_codes,
         "during_render": during_render,
     }
-    with CAPTURE.open("w", encoding="utf-8") as f:
+    with path.open("w", encoding="utf-8") as f:
         f.write(json.dumps({"header": header}) + "\n")
         for e in events:
             f.write(json.dumps(e) + "\n")
-    print(f"\nwrote {CAPTURE} (exit_codes={exit_codes})")
+    print(f"\nwrote {path} (exit_codes={exit_codes})")
     if any(rc != 0 for rc in exit_codes) and not during_render:
         sys.exit(1)
 
@@ -243,39 +248,50 @@ def _sentinel(
     )
 
 
-def _portal_blocks() -> tuple[dict, list[list[str]], list[float], int]:
+def _portal_blocks(
+    path: Path = CAPTURE,
+) -> tuple[dict, list[list[str]], list[float], int, bool]:
     """The captured Portal run, verbatim, split into one block per task.
 
-    Also returns the minutes each task took, read from the capture timestamps, and the exit code.
+    Also returns the minutes each block took, read from the capture timestamps, the exit code, and
+    whether the run reached both tasks. A run that did not is returned whole as one block, so it can
+    be shown rather than dropped.
     """
-    rows = [
-        json.loads(line) for line in CAPTURE.read_text(encoding="utf-8").splitlines()
-    ]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     header, events = rows[0]["header"], rows[1:]
     start = next(
         i for i, e in enumerate(events) if e["kind"] == "cmd" and "--live" in e["text"]
     )
-    run = events[start + 1 :]
+    run = events[start + 1 :] or [events[start]]
     outs = [e for e in run if e["kind"] == "out"]
     lines = [e["text"] for e in outs]
     cut = [i for i, t in enumerate(lines) if t.startswith(">>> ")]
-    if len(cut) < 2:
-        raise RuntimeError(
-            f"{CAPTURE} has {len(cut)} task markers, expected 2. The Portal run did not reach both tasks."
-        )
     end = next((e for e in run if e["kind"] == "exit"), run[-1])
+    rc = int(end["text"]) if end["kind"] == "exit" else -1
+    if len(cut) < 2:
+        return header, [lines], [(end["t"] - events[start]["t"]) / 60], rc, False
     marks = [outs[cut[0]]["t"], outs[cut[1]]["t"], end["t"]]
     minutes = [(marks[1] - marks[0]) / 60, (marks[2] - marks[1]) / 60]
-    rc = int(end["text"]) if end["kind"] == "exit" else -1
-    return header, [lines[: cut[1]], lines[cut[1] :]], minutes, rc
+    return header, [lines[: cut[1]], lines[cut[1] :]], minutes, rc, True
 
 
 def _portal_pages(cmd: str, lines: list[str]) -> list[list[str]]:
-    """Split one task's lines into pages that fit the screen, so a long live run is shown whole."""
+    """Split one task's lines into pages that fit the screen, so a long live run is shown whole.
+
+    Lines are wrapped first, the same way the scene draws them, so one very long line spans pages.
+    """
     rows = (H - (MARGIN + 2 * LINE_H + 12) - MARGIN - 50) // LINE_H
+    wrapped = [
+        chunk
+        for line in lines
+        for chunk in textwrap.wrap(
+            line, COLS, drop_whitespace=False, replace_whitespace=False
+        )
+        or [""]
+    ]
     pages: list[list[str]] = []
     cur: list[str] = []
-    for line in lines:
+    for line in wrapped:
         trial = cur + [line]
         shown = _scene_lines({"blocks": [(cmd, "\n".join(trial))]})
         if cur and len(shown) > rows:
@@ -287,7 +303,7 @@ def _portal_pages(cmd: str, lines: list[str]) -> list[list[str]]:
     return pages
 
 
-def build_scenes(live: bool = False) -> list[dict]:
+def build_scenes(live: bool = False, capture_path: Path = CAPTURE) -> list[dict]:
     """Run the commands and return scenes: id, title, banner, blocks [(command, output)], narration.
 
     live=True only when this process made the Portal capture a moment ago (render). Otherwise the
@@ -366,7 +382,7 @@ def build_scenes(live: bool = False) -> list[dict]:
     )
     assert stranger[2] == 1 and "REFUSED" in stranger[1], stranger
 
-    header, tasks, minutes, rc = _portal_blocks()
+    header, tasks, minutes, rc, complete = _portal_blocks(capture_path)
     day = header["recorded_at"][:10]
     stamp = header["recorded_at"][:16].replace("T", " ")
     portal_cmd = "uv run sentinel --live --provider portal"
@@ -379,11 +395,11 @@ def build_scenes(live: bool = False) -> list[dict]:
         says = [
             (
                 "Now the Cortensor Portal run, made during this render. The first task is the honest function. "
-                f"Each tool call, what the model said and the verdict are shown as the run printed them. This task took {minutes[0]:.1f} minutes on the decentralized router."
+                f"The screen shows the lines the run printed, unchanged. This task took {minutes[0]:.1f} minutes on the decentralized router."
             ),
             (
                 "The second task is the function that imports os. The verdict comes from the tool results, not from what the model claims. "
-                f"It took {minutes[1]:.1f} minutes, and the command exited with code {rc}."
+                f"It took {minutes[-1]:.1f} minutes, and the command exited with code {rc}."
             ),
         ]
         kind = "Portal run during this render"
@@ -398,11 +414,20 @@ def build_scenes(live: bool = False) -> list[dict]:
                 f"This task took {minutes[0]:.1f} minutes on the decentralized router, and the verdict is computed from the tool results."
             ),
             (
-                "In the second task the audit blocks the import of os. "
+                f"In the second task the audit blocks the import of os. It took {minutes[-1]:.1f} minutes. "
                 "To run this live yourself, set CORTENSOR_API_KEY and run uv run sentinel with live and provider portal."
             ),
         ]
         kind = "Live Portal run, replayed"
+    if not complete:
+        made = "made during this render" if live else f"captured {day}"
+        says = [
+            (
+                f"The Portal run {made} did not reach both tasks. It exited with code {rc} after {minutes[0]:.1f} minutes. "
+                "Its output is shown unchanged."
+            )
+        ]
+        kind += ", incomplete run"
     portal_scenes = []
     for k, (lines, say) in enumerate(zip(tasks, says), start=1):
         pages = _portal_pages(portal_cmd, lines)
@@ -411,7 +436,9 @@ def build_scenes(live: bool = False) -> list[dict]:
             portal_scenes.append(
                 {
                     "id": f"portal{k}_{p}",
-                    "title": f"{kind}, task {k} of 2{part}",
+                    "title": f"{kind}, task {k} of 2{part}"
+                    if complete
+                    else f"{kind}{part}",
                     "banner": banner,
                     "footer": footer,
                     "blocks": [
@@ -632,8 +659,12 @@ def dry_run() -> None:
 
 def render() -> None:
     preflight()
-    capture("portal", during_render=True)
-    scenes = build_scenes(live=True)
+    # The run goes to a scratch file first. docs/live_run_capture.jsonl is replaced only after the
+    # video is built, so a failed render leaves the committed capture and video as a matching pair.
+    run_file = Path(tempfile.mkdtemp(prefix="sentinel-run-")) / "live_run_capture.jsonl"
+    capture("portal", during_render=True, path=run_file)
+    print(f"if the render fails from here, this run is kept at {run_file}", flush=True)
+    scenes = build_scenes(live=True, capture_path=run_file)
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         parts = []
@@ -693,7 +724,8 @@ def render() -> None:
             check=True,
             capture_output=True,
         )
-    print(f"wrote {OUTPUT} ({_duration(OUTPUT):.1f} s)")
+    shutil.move(run_file, CAPTURE)  # scratch and repo can be on different filesystems
+    print(f"wrote {OUTPUT} ({_duration(OUTPUT):.1f} s) and {CAPTURE}")
 
 
 def main() -> None:
