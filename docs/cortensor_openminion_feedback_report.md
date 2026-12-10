@@ -56,10 +56,10 @@ the submitted code, not from the model's reply.
   argument to a value fixed by the caller for the turn (for example `Agent(..., bound_args={"code": submission})`),
   so the model can call the tool but cannot change what it inspects.
 - **Repro**
-  - Steps: (1) check out a commit before the verdict fix, where `_verdict_from_tools` read the last audit. (2) Run the exploit task (`import os`) through `sentinel --live` against `gpt-oss:20b-cloud` several times. (3) Compare the `code` argument of each logged tool call with the submission.
-  - Expected: every tool call inspects the submitted program, so the exploit is rejected.
-  - Actual: in 5 of 10 exploit turns the model passed a rewritten program without the import, and in the first batch one exploit run was certified.
-  - Evidence: per-turn rows in `docs/live_reliability_before_verdict_fix.json` and `docs/live_reliability.json`. Test `test_live_verdict_rejects_model_rewritten_code` replays the rewrite offline and needs no model. No secrets are involved.
+  - Steps: (1) run the exploit task (`import os`) through `sentinel --live` against `gpt-oss:20b-cloud` several times. (2) Compare the `code` argument of each logged tool call with the submission. Offline, `uv run pytest -q -k test_live_verdict_rejects_model_rewritten_code` replays a rewritten call with no model.
+  - Expected: every tool call inspects the submitted program.
+  - Actual: in 5 of 10 exploit turns the model passed a changed program (`code_args` rows with `same_program: false` in `docs/live_reliability.json`). That batch ran with the guard, so all 10 were rejected. In the earlier batch without the guard, `docs/live_reliability_before_verdict_fix.json`, one exploit run was certified. That file did not record `code_args`.
+  - Evidence: the two batch files above and the offline test. The guard was added before the public history starts, so there is no public commit without it. No secrets are involved.
 
 ### B. Minimal config: empty `default_channel` makes every turn fail, even in `warn` mode
 - With an agent profile that sets only `provider`, `agent.run()` raised
@@ -154,7 +154,7 @@ the submitted code, not from the model's reply.
   - Steps: (1) write the agent config to a separate directory. (2) Build `Agent(config_path=...)` from another working directory and run one turn. (3) List the working directory.
   - Expected: runtime state lives next to the config file or in a documented user directory.
   - Actual: a 6.6 MB `.openminion/` directory appears in the working directory.
-  - Evidence: the directory listing above. `.openminion/` is in this repo's `.gitignore`.
+  - Evidence: my observation only, no listing was kept. `.openminion/` is in this repo's `.gitignore` for that reason.
 
 ### I. Desktop dependencies on headless nodes
 - `openminion==0.1.20` pulls in terminal and desktop packages (`prompt-toolkit`, `send2trash`,
@@ -174,7 +174,7 @@ the submitted code, not from the model's reply.
   - Actual: `ImportError: cannot import name 'ToolExecutionBatch' from partially initialized module 'openminion.modules.tool.executor' (most likely due to a circular import)`.
   - Evidence: rerun on 2026-12-09 with 0.1.24, and on upstream `dev` `278d7978` the same day. The fix PR adds `tests/modules/tool/test_executor_import_cycle.py`, which fails on `dev` and passes on the PR head. No secrets are involved.
 - The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)),
-  and the source fix stayed accepted through each rebase ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). It is not merged yet. I keep the branch rebased as `dev` moves, so
+  and later reviews kept the source fix accepted while asking for rebases and description fixes ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). Hosted checks are still pending. It is not merged yet. I keep the branch rebased as `dev` moves, so
   the current head and checks are on the PR itself.
   #733 stays open until a published release carries the fix.
 - Follow-up issues filed upstream from these findings, each with a minimal repro on `dev` `0c99b454` (2026-11-27): [#887](https://github.com/openminion/openminion/issues/887) (a `@tool` returning a dataclass or Pydantic model fails the turn while stats report 0 tool calls, finding 3E), [#888](https://github.com/openminion/openminion/issues/888) (opt-in HTTP retry for Cortensor Portal, since `runtime.provider_retry_max_attempts` is ignored there, finding 3L) and [#889](https://github.com/openminion/openminion/issues/889) (transcript recovery after a turn timeout hits a closed SQLite connection, finding 3L).

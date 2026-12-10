@@ -27,7 +27,7 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
 | Checklist: Building Blocks Tested and What We Learned notes | Report sections 2 and 4, summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
-| Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and the source fix stayed accepted through each rebase ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). The PR is not merged yet |
+| Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted while asking for rebases and description fixes ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). Hosted checks are still pending. The PR is not merged yet |
 
 Two commands, no network, no model. Output from my run on 2026-12-05 (the session id and the millisecond figure vary):
 
