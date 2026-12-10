@@ -4,6 +4,10 @@
 
 **Worst case** across those 40 runs: one honest task rejected because the model called no tool, and a slowest single turn of 82.1 s, both in the 0.1.20 batch. The worst on 0.1.24 was no miss and a slowest turn of 46.1 s.
 
+**Reproduce the numbers:** `uv run python scripts/tally_live_runs.py` re-derives every figure above from the three committed batch files, with no model, no key and no network.
+
+**Trade-off:** I chose fail closed. A turn whose tools never inspected the submitted program is rejected, and that cost 1 of 20 honest runs after the guard to keep certified exploits at 0 of 20.
+
 **Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 56 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
 
 **Read this first.**
@@ -243,6 +247,20 @@ uv run pytest
 56 test cases from 46 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in under a minute with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
+
+## Change log: one change per live batch
+
+Each batch is 20 turns of `gpt-oss:20b-cloud`, 5 runs of each task with the audit forced and 5 with the model choosing freely. Every number comes from `uv run python scripts/tally_live_runs.py`.
+
+| Batch, recorded | One change from the batch before | Correct | Exploit certified | Honest rejected | Exploit runs with a rewritten program | Slowest turn |
+|---|---|---|---|---|---|---|
+| `live_reliability_before_verdict_fix.json`, 2026-11-20 | baseline: the verdict read the last audit | 18/20 | 1/10 | 1 | not recorded | 48.4 s |
+| `live_reliability.json`, 2026-11-20 | code guard: only tool calls on the submitted program count, and a blocked audit is final | 19/20 | 0/10 | 1 | 5 | 82.1 s |
+| `live_reliability_0124.json`, 2026-12-05 | `openminion` 0.1.20 to 0.1.24 | 20/20 | 0/10 | 0 | 3 | 46.1 s |
+
+- **Forced audit or free choice.** Forced versus free gave 9/10 and 9/10 correct before the guard, 9/10 and 10/10 with it, and 10/10 and 10/10 on 0.1.24. At 5 runs each I cannot separate that from noise, so I kept the forced audit as the default (`force_audit=True` in `live_agent.run_live_task`).
+- **Dropped.** The last-audit verdict, which trusted a rewritten program, was replaced by the guard. The HMAC receipts with one shared key were replaced by per-validator ed25519 keys in commit `47d581c`. That came after these batches and does not change any number in this table.
+- **Not shown.** The two 2026-11-20 batches predate the public history, so their code is not in this repository. The 0.1.24 batch ran on the first public commit's agent code.
 
 ## Ablation: what each receipt check stops
 

@@ -51,6 +51,10 @@ Mike Anderson
 
 **Worst case** across those 40 runs: one honest task rejected because the model called no tool, and a slowest single turn of 82.1 s, both in the 0.1.20 batch. The worst on 0.1.24 was no miss and a slowest turn of 46.1 s.
 
+**Reproduce the numbers:** `uv run python scripts/tally_live_runs.py` re-derives every figure above from the three committed batch files, with no model, no key and no network.
+
+**Trade-off:** I chose fail closed. A turn whose tools never inspected the submitted program is rejected, and that cost 1 of 20 honest runs after the guard to keep certified exploits at 0 of 20.
+
 **Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 56 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](https://github.com/manderson240/cortensor-subnet-validator/blob/main/outputs/cortensor_portal_run_receipt.json).
 
 **Read this first.**
