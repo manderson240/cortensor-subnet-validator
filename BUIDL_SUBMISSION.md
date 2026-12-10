@@ -65,7 +65,7 @@ I built Cortensor Task Sentinel with the OpenMinion 0.1 Python SDK (`openminion`
 
 The verdict is computed from the tool results on the submitted code, not from the model's reply. In my test runs the model rewrote the malicious submission (removing `import os`) before testing it in 5 of 10 runs on 0.1.20 and passed a changed program in 3 of 10 runs on 0.1.24, and once it certified the rewrite before I added this check.
 
-The demo video (183 s) replays lines verbatim from a real live run of `uv run sentinel --live --provider portal` against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`), captured on 2026-11-24 and saved in `docs/live_run_capture.jsonl`. The test suite, the offline sentinel demo, `sentinel keygen`, `batch`, `verify` and `quorum` were run fresh when I rendered the video on 2026-12-10, so it shows 50 passed and a receipt from an untrusted key being refused.
+The demo video (183 s) replays lines verbatim from a real live run of `uv run sentinel --live --provider portal` against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`), captured on 2026-11-24 and saved in `docs/live_run_capture.jsonl`. The test suite, the offline sentinel demo, `sentinel keygen`, `batch`, `verify` and `quorum` were run fresh when I rendered the video on 2026-12-10, so it shows 50 passed and a receipt from an untrusted key being refused. I added three malformed task test cases after that render, so the suite has 53 tests while the video shows 50.
 
 ### Visual Architecture & Live Terminal Proof
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)
