@@ -159,6 +159,10 @@ def _named_cases():
                 ),
             }
         ],
+        "number task ids": [
+            {"name": "a", "text": _lines([_signed(a, pa, task_id=1), _signed(b, pb, task_id=1.0), _signed(c, pc, task_id=True)])}
+        ],
+        "deep nesting": [{"name": "a", "text": "[" * 100000 + "]" * 100000 + "\n" + "{" * 50000 + "\n" + _lines(clean)}],
         "missing field": [
             {
                 "name": "a",
@@ -294,7 +298,7 @@ def _fuzz_lines() -> tuple[list[str], str, set[str]]:
                     _rand_str(rng, surrogates),
                 ]
             ),
-            "code_hash": _rand_value(rng, surrogates),
+            "code_hash": _rand_str(rng, surrogates) if rng.random() < 0.85 else _rand_value(rng, surrogates),
             "timestamp_ns": rng.randint(0, 2**64),
             "public_key": pub.upper() if rng.random() < 0.1 else pub,
             "extra": _rand_value(rng, surrogates),
@@ -431,6 +435,7 @@ PLANTED_BUGS = {
         "const both = new Set();",
     ),
     "big integers rounded": ("return new PyNum(BigInt(src).toString());", "return new PyNum(String(value));"),
+    "string ids not required": ('if (typeof r.task_id !== "string" || typeof r.code_hash !== "string") return false;', ""),
     "key case kept in votes": (
         "votes.get(key)[r.outcome].add(r.public_key.toLowerCase());",
         "votes.get(key)[r.outcome].add(r.public_key);",

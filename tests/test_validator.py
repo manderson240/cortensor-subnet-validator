@@ -616,6 +616,22 @@ def test_quorum_needs_enough_validators_and_ignores_bad_signatures(tmp_path, mon
     assert "dropped 1 receipt(s)" in capsys.readouterr().out
 
 
+def test_quorum_drops_deeply_nested_lines_and_receipts_with_non_string_ids(tmp_path, monkeypatch, capsys) -> None:
+    import json
+
+    from cortensor_validator import receipts
+
+    a, rows_a, pub_a = _batch_receipts(tmp_path, monkeypatch, "val-a")
+    private = receipts.load_private_key(tmp_path / "val-a.key")
+    numeric = dict(rows_a[0], task_id=1)
+    numeric["signature"] = receipts.sign_receipt(numeric, private)
+    assert not receipts.receipt_valid(numeric, {pub_a})
+    a.write_text(a.read_text() + "[" * 100000 + "]" * 100000 + "\n" + json.dumps(numeric) + "\n")
+    # A line nested past the recursion limit is dropped instead of crashing the CLI.
+    assert receipts.run_quorum([a], 1, {pub_a}) == 0
+    assert "dropped 2 receipt(s)" in capsys.readouterr().out
+
+
 def test_quorum_counts_dropped_receipts_in_one_verification_pass(tmp_path, monkeypatch, capsys) -> None:
     import json
 

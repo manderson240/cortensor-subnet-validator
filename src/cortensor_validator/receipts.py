@@ -76,8 +76,10 @@ def sign_receipt(receipt: dict[str, Any], private: Ed25519PrivateKey) -> str:
 
 
 def receipt_valid(receipt: Any, trusted: set[str]) -> bool:
-    """True when the receipt has every field, a known outcome, a trusted public key and a signature that verifies."""
+    """True when the receipt has every field, string ids, a known outcome, a trusted public key and a signature that verifies."""
     if not isinstance(receipt, dict) or not all(k in receipt for k in FIELDS):
+        return False
+    if not isinstance(receipt["task_id"], str) or not isinstance(receipt["code_hash"], str):
         return False
     if receipt["outcome"] not in OUTCOMES or not isinstance(receipt.get("signature"), str):
         return False
@@ -94,14 +96,14 @@ def receipt_valid(receipt: Any, trusted: set[str]) -> bool:
 
 
 def read_receipts(path: Path) -> list[Any]:
-    """One JSON value per line. A line that is not JSON becomes None, which never validates."""
+    """One JSON value per line. A line that is not JSON, or is nested too deeply, becomes None, which never validates."""
     out: list[Any] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         try:
             out.append(json.loads(line))
-        except ValueError:
+        except (ValueError, RecursionError):
             out.append(None)
     return out
 

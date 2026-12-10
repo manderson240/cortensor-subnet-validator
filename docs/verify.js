@@ -201,9 +201,10 @@
     if (!ok) throw new Unsupported("This browser cannot verify Ed25519 signatures, so no decision is shown.");
   }
 
-  /** receipt_valid: every field, a known outcome, a trusted key and a signature that verifies. */
+  /** receipt_valid: every field, string ids, a known outcome, a trusted key and a signature that verifies. */
   async function receiptValid(r, trusted) {
     if (!isReceiptObject(r) || !FIELDS.every((k) => Object.prototype.hasOwnProperty.call(r, k))) return false;
+    if (typeof r.task_id !== "string" || typeof r.code_hash !== "string") return false;
     if (!OUTCOMES.includes(r.outcome) || typeof r.signature !== "string") return false;
     const pub = r.public_key;
     if (typeof pub !== "string" || !trusted.has(pub.toLowerCase())) return false;
@@ -227,10 +228,6 @@
     return keys;
   }
 
-  function idText(v) {
-    return typeof v === "string" ? v : canonical(v);
-  }
-
   /**
    * tally_with_dropped in one pass. `files` is a list of {name, text}.
    * Returns {rows, dropped, receipts}, where receipts lists every non blank line with its verdict.
@@ -252,8 +249,8 @@
           dropped += 1;
           continue;
         }
-        const taskId = idText(r.task_id);
-        const hash = idText(r.code_hash);
+        const taskId = r.task_id;
+        const hash = r.code_hash;
         const key = JSON.stringify([taskId, hash]);
         if (!votes.has(key)) votes.set(key, { taskId, hash, CERTIFIED: new Set(), REJECTED: new Set() });
         votes.get(key)[r.outcome].add(r.public_key.toLowerCase());

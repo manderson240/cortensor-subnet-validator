@@ -8,7 +8,7 @@
 
 **Trade-off:** I chose fail closed. A turn where the model never checked the submitted program is rejected, not certified. After the guard that cost 1 of 20 honest runs, a turn in which the model called no tool at all. The baseline batch before the guard had the same kind of miss. The gain was 0 of 20 certified exploits.
 
-**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 71 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
+**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 73 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
 
 **Read this first.**
 - `uv run sentinel` is the offline demo. It runs locally with no model and no key.
@@ -61,7 +61,7 @@ uv run pytest -q
 ```
 
 ```text
-71 passed in 60.57s
+73 passed in 83.94s
 ```
 
 ### OpenMinion SDK features used
@@ -244,7 +244,7 @@ Details, repro steps and raw data are in sections 3 and 4 of the [feedback repor
 uv run pytest
 ```
 
-71 test cases from 53 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py) and [`tests/test_verify_page.py`](tests/test_verify_page.py), passing in about a minute with no network or model calls. The browser verifier tests need Node 22 or newer and are skipped without it. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, plus a check that every source line cited in these docs still holds the code it names.
+73 test cases from 54 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py) and [`tests/test_verify_page.py`](tests/test_verify_page.py), passing in about a minute with no network or model calls. The browser verifier tests need Node 22 or newer and are skipped without it. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, receipt lines nested too deeply to read and receipts with a non-string task id, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
 
@@ -274,7 +274,7 @@ uv run sentinel quorum --trusted examples/receipts/trusted.txt --min 3 examples/
 
 **Forge a receipt** changes one character of a signed receipt. Its signature stops verifying, its vote is dropped, and the honest task falls from ACCEPT to NO_QUORUM. You can also pick your own receipt files and trusted keys file. Nothing leaves the browser.
 
-The page runs [`docs/verify.js`](docs/verify.js), which mirrors `receipts.py`: the same signed bytes, the same checks and the same single pass. [`tests/test_verify_page.py`](tests/test_verify_page.py) runs it in Node and compares it with the Python code. The named cases are a forged byte, an untrusted key, a key that signed both outcomes, a duplicate file, one key in upper and lower case, a non ASCII task id, a timestamp above 2^53 and a missing field. A second test compares the signed bytes and the verdict of 500 random receipts, with astral characters, lone surrogates, nested values and unusual numbers. `test_each_planted_bug_in_the_browser_code_is_caught` plants six plausible bugs in a copy of `verify.js`, such as sorting keys by UTF-16 unit or rounding big integers, and requires the comparison to catch each one. A browser that cannot keep exact integers or cannot check Ed25519 signatures shows a message and no decision. `uv run python scripts/make_verify_sample.py` makes a fresh sample with new keys.
+The page runs [`docs/verify.js`](docs/verify.js), which mirrors `receipts.py`: the same signed bytes, the same checks and the same single pass. [`tests/test_verify_page.py`](tests/test_verify_page.py) runs it in Node and compares it with the Python code. The named cases are a forged byte, an untrusted key, a key that signed both outcomes, a duplicate file, one key in upper and lower case, a non ASCII task id, a timestamp above 2^53 and a missing field. A second test compares the signed bytes and the verdict of 500 random receipts, with astral characters, lone surrogates, nested values and unusual numbers. `test_each_planted_bug_in_the_browser_code_is_caught` plants seven plausible bugs in a copy of `verify.js`, such as sorting keys by UTF-16 unit or rounding big integers, and requires the comparison to catch each one. Both sides drop a receipt whose task id or code hash is not a string, so `1`, `1.0` and `true` can never merge into one task the way equal Python dict keys would, and both drop a line nested too deeply to read. A browser that cannot keep exact integers or cannot check Ed25519 signatures shows a message and no decision. `uv run python scripts/make_verify_sample.py` makes a fresh sample with new keys.
 
 One known gap: Python reads `NaN` and `Infinity` in a receipt and a browser does not, so the page drops such a line. It can only drop a vote the CLI would count, never add one.
 
@@ -284,12 +284,12 @@ One known gap: Python reads `NaN` and `Infinity` in a receipt and a browser does
 
 | Check removed | What gets through without it | Tests that fail |
 |---|---|---|
-| trusted key list | a receipt signed by any key, including the attacker's own | 3 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero` and more) |
-| ed25519 signature | an edited receipt or one signed by a different private key | 4 (`test_quorum_needs_enough_validators_and_ignores_bad_signatures` and more) |
-| known outcome | a signed receipt whose outcome is not CERTIFIED or REJECTED | 1 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused`) |
-| drop a key that signed both outcomes | a validator voting on both sides of the same task and code | 1 (`test_quorum_drops_a_validator_that_signed_both_outcomes`) |
-| one vote per public key | one key voting twice under two validator ids | 1 (`test_quorum_counts_one_key_once_even_under_two_validator_ids`) |
-| group by code hash | votes for different programs counted as one task | 1 (`test_quorum_never_counts_a_different_code_hash_together`) |
+| trusted key list | a receipt signed by any key, including the attacker's own | 6 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero` and more) |
+| ed25519 signature | an edited receipt or one signed by a different private key | 7 (`test_quorum_needs_enough_validators_and_ignores_bad_signatures` and more) |
+| known outcome | a signed receipt whose outcome is not CERTIFIED or REJECTED | 4 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused` and more) |
+| drop a key that signed both outcomes | a validator voting on both sides of the same task and code | 3 (`test_quorum_drops_a_validator_that_signed_both_outcomes` and more) |
+| one vote per public key | one key voting twice under two validator ids | 2 (`test_quorum_counts_one_key_once_even_under_two_validator_ids` and more) |
+| group by code hash | votes for different programs counted as one task | 3 (`test_quorum_never_counts_a_different_code_hash_together` and more) |
 | strict majority | an ACCEPT when certify and reject votes tie | 1 (`test_quorum_agreement_and_disagreement`) |
 | verify fails on an empty file | an empty receipts file passing verify | 1 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero`) |
 | quorum fails with no valid receipt | a file of forgeries passing quorum | 2 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused` and more) |

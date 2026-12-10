@@ -116,6 +116,9 @@ def main() -> int:
                 ROOT / part, copy / part, ignore=shutil.ignore_patterns("__pycache__")
             )
         shutil.copy2(ROOT / "pyproject.toml", copy / "pyproject.toml")
+        (copy / "docs").mkdir()
+        for page in ("verify.js", "verify.html"):
+            shutil.copy2(ROOT / "docs" / page, copy / "docs" / page)
         baseline = failing_tests(copy)
         if baseline:
             print(f"baseline already fails: {baseline}")
