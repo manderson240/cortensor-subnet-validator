@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -138,8 +139,12 @@ def run_batch(tasks_path: Path, out_path: Path, key_path: Path) -> int:
 
 
 def run_verify(receipts_path: Path, trusted: set[str]) -> int:
+    receipts = read_receipts(receipts_path)
+    if not receipts:
+        print("no receipts found, nothing verified")
+        return 1
     bad = 0
-    for i, receipt in enumerate(read_receipts(receipts_path), 1):
+    for i, receipt in enumerate(receipts, 1):
         ok = receipt_valid(receipt, trusted)
         bad += not ok
         name = receipt.get("task_id", "?") if isinstance(receipt, dict) else "?"
@@ -174,13 +179,19 @@ def tally(paths: list[Path], minimum: int, trusted: set[str]) -> list[tuple[str,
 
 
 def run_quorum(paths: list[Path], minimum: int, trusted: set[str]) -> int:
-    """Print one decision per task and code hash. Exit 1 if any task has no quorum."""
+    """Print one decision per task and code hash.
+
+    Exit 1 if any task has no quorum or no receipt is valid, so a file of forgeries never passes.
+    """
     rows = tally(paths, minimum, trusted)
     for task_id, chash, decision, yes, no in rows:
         print(f"{task_id}  code={chash[:12]}  {decision}  ({yes} certified, {no} rejected, min {minimum})")
     dropped = sum(not receipt_valid(r, trusted) for path in paths for r in read_receipts(path))
     if dropped:
         print(f"dropped {dropped} receipt(s) that are unsigned, forged or from an untrusted key")
+    if not rows:
+        print("no valid receipts, no decision")
+        return 1
     return 1 if any(row[2] == "NO_QUORUM" for row in rows) else 0
 
 
@@ -202,8 +213,14 @@ def main(argv: list[str]) -> int:
     quorum.add_argument("--trusted", type=Path, required=True, help=trusted_help)
     quorum.add_argument("--min", type=int, default=2, dest="minimum", help="validators that must agree (default 2)")
     args = parser.parse_args(argv)
+    if args.command == "quorum" and args.minimum < 1:
+        parser.error("--min must be at least 1")
     if args.command == "keygen":
-        print(generate_key(args.path))
+        try:
+            print(generate_key(args.path))
+        except FileExistsError:
+            print(f"{args.path} already exists, not overwriting it", file=sys.stderr)
+            return 1
         return 0
     if args.command == "batch":
         return run_batch(args.tasks, args.out, args.key)

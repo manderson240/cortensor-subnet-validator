@@ -523,6 +523,7 @@ def test_keygen_writes_private_key_0600_and_refuses_to_overwrite(tmp_path) -> No
     assert (tmp_path / "v.key.pub").read_text().strip() == receipts.public_hex(receipts.load_private_key(key))
     with pytest.raises(FileExistsError):
         receipts.generate_key(key)
+    assert receipts.main(["keygen", str(key)]) == 1
 
 
 def test_verify_receipts_accepts_clean_and_refuses_tampered(tmp_path, monkeypatch) -> None:
@@ -696,3 +697,20 @@ def test_doc_line_citations_match_source() -> None:
                 assert _CITED_LINES[key] in source[line - 1], f"{doc} cites {last}:{line}, which moved"
                 seen.add(key)
     assert seen == set(_CITED_LINES)
+
+
+def test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero(tmp_path, monkeypatch, capsys) -> None:
+    from cortensor_validator import receipts
+
+    _, pub = _make_validator(tmp_path, "honest")
+    mallory, _ = _make_validator(tmp_path, "mallory")
+    forged, _, _ = _batch_receipts(tmp_path, monkeypatch, "val-x", key=mallory)
+    assert receipts.run_quorum([forged], 1, {pub}) == 1
+    assert "no valid receipts" in capsys.readouterr().out
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    assert receipts.run_verify(empty, {pub}) == 1
+    trusted = tmp_path / "trusted.txt"
+    trusted.write_text(pub + "\n")
+    with pytest.raises(SystemExit):
+        receipts.main(["quorum", str(forged), "--trusted", str(trusted), "--min", "0"])

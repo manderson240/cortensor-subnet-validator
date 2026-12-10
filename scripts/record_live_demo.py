@@ -237,7 +237,7 @@ def _sentinel(
     )
 
 
-def _replay_blocks() -> tuple[dict, list[list[dict]]]:
+def _replay_blocks() -> tuple[dict, list[list[str]]]:
     """The captured Portal run, verbatim, split into one block per task."""
     rows = [
         json.loads(line) for line in CAPTURE.read_text(encoding="utf-8").splitlines()
