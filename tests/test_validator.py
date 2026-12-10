@@ -581,3 +581,46 @@ def test_quorum_never_counts_a_different_code_hash_together(tmp_path, monkeypatc
     rows = tally([a, b], 2)
     assert len(rows) == 2
     assert {d for _, _, d, _, _ in rows} == {"NO_QUORUM"}
+
+
+# Each `file.py:N` citation in the docs must point at a line containing this text.
+_CITED_LINES = {
+    ("openminion_agent.py", 19): "from openminion import Agent, tool",
+    ("openminion_agent.py", 49): "@tool(",
+    ("openminion_agent.py", 123): "@tool(",
+    ("openminion_agent.py", 206): "@tool(",
+    ("openminion_agent.py", 279): "@tool(",
+    ("openminion_agent.py", 340): "Agent(",
+    ("live_agent.py", 95): "default_channel",
+    ("live_agent.py", 108): 'config["runtime"]',
+    ("live_agent.py", 192): "Agent(",
+    ("live_agent.py", 197): "forced_tools",
+    ("live_agent.py", 198): "session_id",
+    ("live_agent.py", 200): "agent.run(",
+    ("live_agent.py", 204): "result.metadata",
+    ("live_agent.py", 217): "result.stats",
+    ("sentinel.py", 298): ".stats",
+}
+
+
+def test_doc_line_citations_match_source() -> None:
+    import re
+
+    root = Path(__file__).resolve().parents[1]
+    src = root / "src" / "cortensor_validator"
+    pattern = re.compile(r"`(?:src/cortensor_validator/)?(\w+\.py):(\d+)(?:-\d+)?`|`:(\d+)`")
+    seen = set()
+    for doc in ("README.md", "BUIDL_SUBMISSION.md", "docs/cortensor_openminion_feedback_report.md"):
+        last = None
+        for text in (root / doc).read_text().splitlines():
+            for m in pattern.finditer(text):
+                if m.group(1):
+                    last, line = m.group(1), int(m.group(2))
+                else:
+                    line = int(m.group(3))
+                key = (last, line)
+                assert key in _CITED_LINES, f"{doc} cites {last}:{line}, add it to _CITED_LINES"
+                source = (src / last).read_text().splitlines()
+                assert _CITED_LINES[key] in source[line - 1], f"{doc} cites {last}:{line}, which moved"
+                seen.add(key)
+    assert seen == set(_CITED_LINES)

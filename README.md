@@ -22,14 +22,14 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
 | Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
-| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel batch`, `verify` and `quorum` run it over a file of tasks with signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,700 lines of Python (1,689 lines in `src/cortensor_validator/`) |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel batch`, `verify` and `quorum` run it over a file of tasks with signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,700 lines of Python (1,699 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
 | Checklist: Building Blocks Tested and What We Learned notes | Report sections 2 and 4, summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
-| Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted while asking for rebases and description fixes ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). Hosted checks are still pending. The PR is not merged yet |
+| Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted. Four of the eight reviews requested changes (three on the first day, and one on 2026-11-24 about a rewrite that shortened variable names), and I made each change. The [latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6273848014) on 2026-12-10 accepts the diff and the rebase, and all hosted checks on that head passed when I looked on 2026-12-10. The maintainer is still holding changes to the tool and execution core, and green checks do not lift that hold. The PR is not merged yet |
 
-Two commands, no network, no model. Output from my run on 2026-12-09 (the session id and the millisecond figure vary):
+Two commands, no network, no model. Output from my run on 2026-12-10 (the session id and the millisecond figure vary):
 
 ```bash
 uv run sentinel
@@ -41,11 +41,11 @@ uv run pytest -q
     - Tools registered: audit_code_safety, execute_test_case, verify_via_hosted_portal, create_attestation_receipt
     Status:          CERTIFIED
     Status:          REJECTED
-  SENTINEL COMPLETE: both verdicts as expected in 11.6ms
+  SENTINEL COMPLETE: both verdicts as expected in 17.9ms
 ```
 
 ```text
-38 passed in 16.90s
+39 passed in 26.38s
 ```
 
 ### OpenMinion SDK features used
@@ -55,11 +55,11 @@ uv run pytest -q
 | `from openminion import Agent, tool` | `src/cortensor_validator/openminion_agent.py:19` |
 | `@tool(min_scope="READ_ONLY", idempotent=True)` on four tools | `openminion_agent.py:49`, `:123`, `:206`, `:279` |
 | `Agent(name, instructions, model, tools)` for the offline path | `openminion_agent.py:340` |
-| `Agent(config_path, agent_id, instructions, tools, forced_tools, session_id)` | `src/cortensor_validator/live_agent.py:178-185` |
-| `agent.run(prompt, timeout_seconds=...)` | `live_agent.py:186` |
-| `result.metadata` (`llm_call_counts_by_purpose`) | `live_agent.py:190-196` |
-| `result.stats` | `live_agent.py:203`, printed at `src/cortensor_validator/sentinel.py:276` |
-| Config file: OpenAI-compatible provider, `default_channel`, `runtime`, `brain` flags | `live_agent.py:81-104` |
+| `Agent(config_path, agent_id, instructions, tools, forced_tools, session_id)` | `src/cortensor_validator/live_agent.py:192-199` |
+| `agent.run(prompt, timeout_seconds=...)` | `live_agent.py:200` |
+| `result.metadata` (`llm_call_counts_by_purpose`) | `live_agent.py:204-210` |
+| `result.stats` | `live_agent.py:217`, printed at `src/cortensor_validator/sentinel.py:298` |
+| Config file: OpenAI-compatible provider, `default_channel`, `runtime`, `brain` flags | `live_agent.py:95-124` |
 | `OPENMINION_LLM_DEBUG` | environment variable, set when diagnosing runs, no file line |
 
 ---
@@ -203,7 +203,7 @@ Limit: the receipts are HMAC signed with a shared key (`CORTENSOR_SECRET_KEY`), 
 uv run pytest
 ```
 
-38 tests in [`tests/test_validator.py`](tests/test_validator.py), passing in under 30 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, signature verification with tampered receipts, and quorum for agreement, disagreement, too few validators and mismatched code hashes.
+39 test cases (36 test functions, some parametrized) in [`tests/test_validator.py`](tests/test_validator.py), passing in under 30 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, signature verification with tampered receipts, and quorum for agreement, disagreement, too few validators and mismatched code hashes, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
 
