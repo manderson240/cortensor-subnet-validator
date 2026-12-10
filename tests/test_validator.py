@@ -539,6 +539,20 @@ def test_verify_receipts_accepts_clean_and_refuses_tampered(tmp_path, monkeypatc
         assert run_verify(edited, {pub}) == 1, field
 
 
+def test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused(tmp_path, monkeypatch) -> None:
+    from cortensor_validator.receipts import load_private_key, run_quorum, run_verify, sign_receipt
+
+    key, pub = _make_validator(tmp_path, "honest")
+    path, rows, _ = _batch_receipts(tmp_path, monkeypatch, "val-a", key=key)
+    odd = {k: v for k, v in rows[0].items() if k != "signature"}
+    odd["outcome"] = "MAYBE"
+    odd["signature"] = sign_receipt(odd, load_private_key(key))
+    signed_odd = tmp_path / "odd.jsonl"
+    _write(signed_odd, [odd])
+    assert run_verify(signed_odd, {pub}) == 1
+    assert run_quorum([signed_odd], 1, {pub}) == 1
+
+
 def test_verify_refuses_wrong_private_key_and_untrusted_embedded_key(tmp_path, monkeypatch) -> None:
     from cortensor_validator import receipts
 

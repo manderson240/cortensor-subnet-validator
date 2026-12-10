@@ -1,5 +1,11 @@
 # Cortensor Task Sentinel
 
+**Measured.** Across 40 live `gpt-oss:20b-cloud` agent runs after I added the code guard, 0 of 20 exploit runs were certified and 39 of 40 verdicts were correct. The one miss rejected an honest task, so it failed closed. In the 20 runs before the guard, 1 of 10 exploit runs was certified ([`docs/live_reliability.json`](docs/live_reliability.json), [`docs/live_reliability_0124.json`](docs/live_reliability_0124.json), [`docs/live_reliability_before_verdict_fix.json`](docs/live_reliability_before_verdict_fix.json)).
+
+**Worst case** across those 40 runs: one honest task rejected because the model called no tool, and a slowest single turn of 82.1 s.
+
+**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 54 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
+
 **Read this first.**
 - `uv run sentinel` is the offline demo. It runs locally with no model and no key.
 - The demo video replays a captured live run on Cortensor Portal (`oss-20b`, captured 2026-11-24). It is a replay, not a fresh live recording.
@@ -51,7 +57,7 @@ uv run pytest -q
 ```
 
 ```text
-53 passed in 37.57s
+54 passed in 47.86s
 ```
 
 ### OpenMinion SDK features used
@@ -234,9 +240,25 @@ Details, repro steps and raw data are in sections 3 and 4 of the [feedback repor
 uv run pytest
 ```
 
-53 test cases from 45 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in about 30 seconds with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code` and a file that is not UTF-8) and a malformed key, plus a check that every source line cited in these docs still holds the code it names.
+54 test cases from 46 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in under a minute with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code` and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
+
+## Ablation: what each receipt check stops
+
+`uv run python scripts/ablate_receipt_checks.py` switches off one check at a time in a temporary copy of the code, runs the receipt, verify, quorum and batch tests against it, and writes [`docs/receipt_ablation.json`](docs/receipt_ablation.json). It takes about 5 minutes. Every check made at least one test fail, so each one earns its place. The first run found that no test covered the known outcome check, so I added one.
+
+| Check removed | What gets through without it | Tests that fail |
+|---|---|---|
+| trusted key list | a receipt signed by any key, including the attacker's own | 3 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero` and more) |
+| ed25519 signature | an edited receipt or one signed by a different private key | 3 (`test_quorum_needs_enough_validators_and_ignores_bad_signatures` and more) |
+| known outcome | a signed receipt whose outcome is not CERTIFIED or REJECTED | 1 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused`) |
+| drop a key that signed both outcomes | a validator voting on both sides of the same task and code | 1 (`test_quorum_drops_a_validator_that_signed_both_outcomes`) |
+| one vote per public key | one key voting twice under two validator ids | 1 (`test_quorum_counts_one_key_once_even_under_two_validator_ids`) |
+| group by code hash | votes for different programs counted as one task | 1 (`test_quorum_never_counts_a_different_code_hash_together`) |
+| strict majority | an ACCEPT when certify and reject votes tie | 1 (`test_quorum_agreement_and_disagreement`) |
+| verify fails on an empty file | an empty receipts file passing verify | 1 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero`) |
+| quorum fails with no valid receipt | a file of forgeries passing quorum | 2 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused` and more) |
 
 ## Limits
 
