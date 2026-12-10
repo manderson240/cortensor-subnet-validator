@@ -164,7 +164,7 @@ The tools are `@tool(min_scope="READ_ONLY", idempotent=True)` functions in [`src
 
 The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, test and signing without a model.
 
-`--provider replay` starts a small stdlib HTTP server in [`replay_server.py`](src/cortensor_validator/replay_server.py), bound to 127.0.0.1 on a free port and stopped when the run ends. It speaks the OpenAI chat completions shape, answers every call OpenMinion makes (entry, classify, act, judge, reflect) and scripts tool calls only for act calls. It refuses any client that is not on loopback. It is scripted, so it shows the agent loop, the tool calls and the rewrite guard, and it says nothing about how a real model behaves. The real model runs are the Portal and local ones above.
+`--provider replay` starts a small stdlib HTTP server in [`replay_server.py`](src/cortensor_validator/replay_server.py), bound to 127.0.0.1 on a free port and stopped when the run ends. It speaks the OpenAI chat completions shape, answers every call OpenMinion makes (entry, classify, act, judge, reflect) and scripts tool calls only for act calls. It refuses any client that is not on loopback. Every line of a replay run is tagged `[REPLAY]` and the run ends with "REPLAY RUN COMPLETE (scripted, not a model)". It is scripted, so it shows the agent loop, the tool calls and the rewrite guard, and it says nothing about how a real model behaves. The real model runs are the Portal and local ones above.
 
 ---
 

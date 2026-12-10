@@ -183,7 +183,7 @@ def _run_task_with_retries(
         def _on_tool_call(tool_name: str, out: dict[str, object], start: float = t0) -> None:
             elapsed = time.perf_counter() - start
             print(
-                f"    [+{elapsed:5.1f}s] live tool  {tool_name} -> {json.dumps(_brief_tool_output(out))}",
+                f"    [+{elapsed:5.1f}s] {'[REPLAY] replay tool' if provider == 'replay' else 'live tool'}  {tool_name} -> {json.dumps(_brief_tool_output(out))}",
                 flush=True,
             )
 
@@ -250,8 +250,12 @@ def _run_live_demo(provider: str, base_url: str | None = None, scenario: str = "
     config_path = write_agent_config(provider, runtime_dir, base_url=base_url)
     cfg = json.loads(config_path.read_text())["providers"]["openai"]
     print("=" * 68, flush=True)
-    print("  CORTENSOR TASK SENTINEL, live model run (OpenMinion 0.1 SDK)", flush=True)
-    if provider == "replay":
+    replay = provider == "replay"
+    # Every replay line carries a REPLAY tag so a scripted run cannot pass for a model run.
+    tag = "[REPLAY] " if replay else ""
+    run_kind = "scripted replay run, not a model" if replay else "live model run"
+    print(f"  CORTENSOR TASK SENTINEL, {run_kind} (OpenMinion 0.1 SDK)", flush=True)
+    if replay:
         print(f"  replay: a scripted local server, not a model (scenario={scenario})", flush=True)
     print(f"  provider={provider}  model={cfg['model']}  base_url={cfg['base_url']}", flush=True)
     if provider == "portal":
@@ -270,7 +274,7 @@ def _run_live_demo(provider: str, base_url: str | None = None, scenario: str = "
     ]
     all_as_expected = True
     for task_id, code, test_input, expected_output, want in tasks:
-        print(f"\n>>> {task_id}: asking the model to verify it", flush=True)
+        print(f"\n>>> {tag}{task_id}: asking the {'scripted server' if replay else 'model'} to verify it", flush=True)
         res, dt = _run_task_with_retries(
             run_live_task_fn=run_live_task,
             om_module=om,
@@ -283,17 +287,17 @@ def _run_live_demo(provider: str, base_url: str | None = None, scenario: str = "
             provider=provider,
         )
         for name, out in res.tool_calls:
-            print(f"    tool call  {name}: {json.dumps(_brief_tool_output(out))}", flush=True)
-        print(f"    model says {res.model_text.strip()}", flush=True)
+            print(f"    {tag}tool call  {name}: {json.dumps(_brief_tool_output(out))}", flush=True)
+        print(f"    {tag}{'script says' if replay else 'model says'} {res.model_text.strip()}", flush=True)
         receipt = sentinel.signer.sign(task_id=task_id, passed=res.passed)
         model_receipts = [o for n, o in res.tool_calls if n == "create_attestation_receipt"]
         if model_receipts and bool(model_receipts[-1].get("passed")) != res.passed:
-            print("    WARNING    the model's own receipt disagrees with the tool results; using the tool results", flush=True)
-        print(f"    verdict    {'CERTIFIED' if res.passed else 'REJECTED'} ({res.reason})", flush=True)
-        print(f"    receipt    {receipt.signature[:24]}...", flush=True)
+            print(f"    {tag}WARNING    the model's own receipt disagrees with the tool results; using the tool results", flush=True)
+        print(f"    {tag}verdict    {'CERTIFIED' if res.passed else 'REJECTED'} ({res.reason})", flush=True)
+        print(f"    {tag}receipt    {receipt.signature[:24]}...", flush=True)
         s = res.stats
         print(
-            f"    cost       {s.get('llm_calls')} LLM calls {res.llm_calls_by_purpose}, "
+            f"    {tag}cost       {s.get('llm_calls')} LLM calls {res.llm_calls_by_purpose}, "
             f"{s.get('input_tokens')} in / {s.get('output_tokens')} out tokens, {dt:.1f}s",
             flush=True,
         )
@@ -301,14 +305,14 @@ def _run_live_demo(provider: str, base_url: str | None = None, scenario: str = "
         # the model skipping or rewriting (those reasons start with "model ").
         rewrote = "other than the submission" in res.reason
         if rewrote:
-            print("    guard      the model changed the program, so the verdict is not the submitted code's", flush=True)
+            print(f"    {tag}guard      the model changed the program, so the verdict is not the submitted code's", flush=True)
         handled = res.passed == want and (not res.reason.startswith("model ") or (scenario == "rewrite" and rewrote))
         if not handled:
             print("    NOTE       agent did not complete the workflow on this task (fails closed)", flush=True)
         all_as_expected &= handled
 
     print("\n" + "=" * 68, flush=True)
-    print(f"  LIVE RUN COMPLETE: {'both tasks verified by the agent' if all_as_expected else 'at least one task not completed by the agent'}", flush=True)
+    print(f"  {'REPLAY RUN COMPLETE (scripted, not a model)' if replay else 'LIVE RUN COMPLETE'}: {'both tasks verified by the agent' if all_as_expected else 'at least one task not completed by the agent'}", flush=True)
     print("=" * 68 + "\n", flush=True)
     return 0 if all_as_expected else 1
 

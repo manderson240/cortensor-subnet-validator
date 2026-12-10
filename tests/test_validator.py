@@ -453,6 +453,11 @@ def test_replay_cli_runs_offline_and_says_scripted(tmp_path, monkeypatch, capsys
     out = capsys.readouterr().out
     assert "scripted local server, not a model" in out
     assert "CERTIFIED" in out and "REJECTED" in out
+    # Every per task line is tagged, so replay output cannot pass for a model run.
+    body = [ln for ln in out.splitlines() if ln.startswith("    ") or ln.startswith(">>>")]
+    assert body and all("[REPLAY]" in ln for ln in body)
+    assert "LIVE RUN COMPLETE" not in out and "live tool" not in out
+    assert "REPLAY RUN COMPLETE (scripted, not a model)" in out
     assert run_live_demo("replay", "rewrite") == 0
     assert "the model changed the program" in capsys.readouterr().out
 
