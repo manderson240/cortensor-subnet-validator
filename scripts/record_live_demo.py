@@ -2,15 +2,19 @@
 
   --capture  Runs `uv run pytest -q` and the live Portal command for real, timestamps every output
              line, and writes docs/live_run_capture.jsonl. Needs CORTENSOR_API_KEY. Slow (minutes).
-  --render   Builds the scenes and renders docs/cortensor_live_demo.mp4. The tests, the offline demo and
-             keygen, batch, verify and quorum are run for real at render time. The Portal run is replayed
-             from the capture file and labeled as a replay on screen. Narration is spoken by kokoro-v1
-             on the local router at :13305. The preflight only reads GET /api/v1/health. If kokoro-v1 is
-             not already loaded it exits 1 and never asks the router to load or evict anything.
-  --dry-run  Builds the same scenes and narration text with no TTS, no ffmpeg and no router call, and
-             writes the stills as PNGs so they can be looked at.
+  --render   Renders docs/cortensor_live_demo.mp4. It first runs the live Portal command for real (the same
+             capture as above, so it needs CORTENSOR_API_KEY and takes as long as the Portal run, about
+             25 minutes in November). Then the tests, the offline demo and keygen, batch, verify and quorum
+             are run, and every scene is drawn from those runs. The Portal scenes show the run made during
+             this render, whatever its verdicts and exit code. Narration is spoken by kokoro-v1 on the
+             local router at :13305. The preflight only reads GET /api/v1/health. If kokoro-v1 is not
+             already loaded it exits 1 before the Portal run and never asks the router to load or evict.
+  --dry-run  Builds the scenes and narration text from the existing capture file with no TTS, no ffmpeg,
+             no Portal call and no router call, labels the Portal scenes as a replay, and writes the stills
+             as PNGs so they can be looked at.
 
-Every terminal line on screen comes from a command run now or from the capture file.
+Every terminal line on screen comes from a command run during this process or, in a dry run, from the
+capture file.
 
 Usage (Pillow ships with the project dependencies, nothing to install):
   uv run python scripts/record_live_demo.py --render
@@ -112,7 +116,8 @@ def _redact_secret(text: str, secret: str | None) -> str:
     return text
 
 
-def capture(provider: str = "portal") -> None:
+def capture(provider: str = "portal", during_render: bool = False) -> None:
+    """Record a real run. During a render a nonzero exit is kept and shown, not hidden."""
     env, model, base_url, commands = _build_capture_spec(provider)
     secret = env.get("CORTENSOR_API_KEY") if provider == "portal" else None
     explicit_model = os.getenv("SENTINEL_MODEL", "").strip()
@@ -167,13 +172,14 @@ def capture(provider: str = "portal") -> None:
         "base_url": base_url,
         "commands": commands,
         "exit_codes": exit_codes,
+        "during_render": during_render,
     }
     with CAPTURE.open("w", encoding="utf-8") as f:
         f.write(json.dumps({"header": header}) + "\n")
         for e in events:
             f.write(json.dumps(e) + "\n")
     print(f"\nwrote {CAPTURE} (exit_codes={exit_codes})")
-    if any(rc != 0 for rc in exit_codes):
+    if any(rc != 0 for rc in exit_codes) and not during_render:
         sys.exit(1)
 
 
@@ -237,8 +243,11 @@ def _sentinel(
     )
 
 
-def _replay_blocks() -> tuple[dict, list[list[str]]]:
-    """The captured Portal run, verbatim, split into one block per task."""
+def _portal_blocks() -> tuple[dict, list[list[str]], list[float], int]:
+    """The captured Portal run, verbatim, split into one block per task.
+
+    Also returns the minutes each task took, read from the capture timestamps, and the exit code.
+    """
     rows = [
         json.loads(line) for line in CAPTURE.read_text(encoding="utf-8").splitlines()
     ]
@@ -246,13 +255,44 @@ def _replay_blocks() -> tuple[dict, list[list[str]]]:
     start = next(
         i for i, e in enumerate(events) if e["kind"] == "cmd" and "--live" in e["text"]
     )
-    lines = [e["text"] for e in events[start + 1 :] if e["kind"] == "out"]
+    run = events[start + 1 :]
+    outs = [e for e in run if e["kind"] == "out"]
+    lines = [e["text"] for e in outs]
     cut = [i for i, t in enumerate(lines) if t.startswith(">>> ")]
-    return header, [lines[: cut[1]], lines[cut[1] :]]
+    if len(cut) < 2:
+        raise RuntimeError(
+            f"{CAPTURE} has {len(cut)} task markers, expected 2. The Portal run did not reach both tasks."
+        )
+    end = next((e for e in run if e["kind"] == "exit"), run[-1])
+    marks = [outs[cut[0]]["t"], outs[cut[1]]["t"], end["t"]]
+    minutes = [(marks[1] - marks[0]) / 60, (marks[2] - marks[1]) / 60]
+    rc = int(end["text"]) if end["kind"] == "exit" else -1
+    return header, [lines[: cut[1]], lines[cut[1] :]], minutes, rc
 
 
-def build_scenes() -> list[dict]:
-    """Run the commands and return scenes: id, title, banner, blocks [(command, output)], narration."""
+def _portal_pages(cmd: str, lines: list[str]) -> list[list[str]]:
+    """Split one task's lines into pages that fit the screen, so a long live run is shown whole."""
+    rows = (H - (MARGIN + 2 * LINE_H + 12) - MARGIN - 50) // LINE_H
+    pages: list[list[str]] = []
+    cur: list[str] = []
+    for line in lines:
+        trial = cur + [line]
+        shown = _scene_lines({"blocks": [(cmd, "\n".join(trial))]})
+        if cur and len(shown) > rows:
+            pages.append(cur)
+            cur = [line]
+        else:
+            cur = trial
+    pages.append(cur)
+    return pages
+
+
+def build_scenes(live: bool = False) -> list[dict]:
+    """Run the commands and return scenes: id, title, banner, blocks [(command, output)], narration.
+
+    live=True only when this process made the Portal capture a moment ago (render). Otherwise the
+    Portal scenes are labeled as a replay of the capture file.
+    """
     work = Path(tempfile.mkdtemp(prefix="sentinel-video-"))
     (work / "examples").symlink_to(ROOT / "examples")
     tests = _run(["uv", "run", "pytest", "-q"], ROOT, "uv run pytest -q")
@@ -326,11 +366,63 @@ def build_scenes() -> list[dict]:
     )
     assert stranger[2] == 1 and "REFUSED" in stranger[1], stranger
 
-    header, (task_one, task_two) = _replay_blocks()
+    header, tasks, minutes, rc = _portal_blocks()
     day = header["recorded_at"][:10]
-    banner = f"REPLAY of a live Portal run captured {day}. Not running now."
-    replay_cmd = "uv run sentinel --live --provider portal"
+    stamp = header["recorded_at"][:16].replace("T", " ")
+    portal_cmd = "uv run sentinel --live --provider portal"
     n = passed.group(1)
+    if live:
+        banner = f"Portal run made during this render, {stamp} UTC. Output varies run to run."
+        footer = "Portal run made during this render"
+        intro_line = f"Shown live too: one Cortensor Portal run ({header['model']}) made during this render, {day}."
+        intro_say = "The Portal model run was also made during this render, so its output is whatever the model did this time."
+        says = [
+            (
+                "Now the Cortensor Portal run, made during this render. The first task is the honest function. "
+                f"Each tool call, what the model said and the verdict are shown as the run printed them. This task took {minutes[0]:.1f} minutes on the decentralized router."
+            ),
+            (
+                "The second task is the function that imports os. The verdict comes from the tool results, not from what the model claims. "
+                f"It took {minutes[1]:.1f} minutes, and the command exited with code {rc}."
+            ),
+        ]
+        kind = "Portal run during this render"
+    else:
+        banner = f"REPLAY of a live Portal run captured {day}. Not running now."
+        footer = "replay of a captured run, not live"
+        intro_line = f"Shown as a labeled replay: one real Cortensor Portal run ({header['model']}, captured {day})."
+        intro_say = f"The Portal model run is a replay of a capture from {day}, and I label it as one."
+        says = [
+            (
+                "Now the replay. This is the captured run against Cortensor Portal. The agent audits the honest function, runs the test and signs the result. "
+                f"This task took {minutes[0]:.1f} minutes on the decentralized router, and the verdict is computed from the tool results."
+            ),
+            (
+                "In the second task the audit blocks the import of os. "
+                "To run this live yourself, set CORTENSOR_API_KEY and run uv run sentinel with live and provider portal."
+            ),
+        ]
+        kind = "Live Portal run, replayed"
+    portal_scenes = []
+    for k, (lines, say) in enumerate(zip(tasks, says), start=1):
+        pages = _portal_pages(portal_cmd, lines)
+        for p, page in enumerate(pages, start=1):
+            part = f", part {p} of {len(pages)}" if len(pages) > 1 else ""
+            portal_scenes.append(
+                {
+                    "id": f"portal{k}_{p}",
+                    "title": f"{kind}, task {k} of 2{part}",
+                    "banner": banner,
+                    "footer": footer,
+                    "blocks": [
+                        (
+                            portal_cmd if p == 1 else f"{portal_cmd}  (continued)",
+                            "\n".join(page),
+                        )
+                    ],
+                    "narration": say if p == 1 else "The same task continues.",
+                }
+            )
 
     return [
         {
@@ -343,13 +435,13 @@ def build_scenes() -> list[dict]:
                 "Cortensor Hackathon #5",
                 "",
                 "Shown live in this video: the tests, the offline demo, keygen, batch, verify and quorum.",
-                f"Shown as a labeled replay: one real Cortensor Portal run ({header['model']}, captured {day}).",
+                intro_line,
                 "",
                 "github.com/manderson240/cortensor-subnet-validator",
             ],
             "narration": "This is Cortensor Task Sentinel. It checks code that miners submit before a validator records a result. "
             "In this video the tests, the offline demo and the receipts are run fresh. "
-            f"The Portal model run is a replay of a capture from {day}, and I label it as one.",
+            + intro_say,
         },
         {
             "id": "tests",
@@ -389,22 +481,7 @@ def build_scenes() -> list[dict]:
             "narration": "If I flip one outcome, the signature no longer matches and verify refuses that line. "
             "If the file of trusted keys does not list a validator, its receipts are refused too, even though the signatures are good.",
         },
-        {
-            "id": "replay1",
-            "title": "Live Portal run, task 1 of 2",
-            "banner": banner,
-            "blocks": [(replay_cmd, "\n".join(task_one))],
-            "narration": "Now the replay. This is the captured run against Cortensor Portal. The agent audits the honest function, runs the test and signs the result. "
-            "It took over ten minutes per task on the decentralized router, and the verdict is computed from the tool results.",
-        },
-        {
-            "id": "replay2",
-            "title": "Live Portal run, task 2 of 2",
-            "banner": banner,
-            "blocks": [(replay_cmd, "\n".join(task_two))],
-            "narration": "In the second task the audit blocks the import of os, so the exploit is rejected. "
-            "To run this live yourself, set CORTENSOR_API_KEY and run uv run sentinel with live and provider portal.",
-        },
+        *portal_scenes,
     ]
 
 
@@ -447,11 +524,7 @@ def draw_scene(scene: dict, path: Path) -> None:
         )
     for i, (text, color) in enumerate(lines):
         d.text((MARGIN, top + i * LINE_H), text, font=font, fill=color)
-    footer = (
-        "replay of a captured run, not live"
-        if scene["banner"]
-        else "commands run at render time"
-    )
+    footer = scene.get("footer", "commands run at render time")
     d.text(
         (MARGIN, H - MARGIN - 28),
         f"Cortensor Task Sentinel   {footer}",
@@ -559,7 +632,8 @@ def dry_run() -> None:
 
 def render() -> None:
     preflight()
-    scenes = build_scenes()
+    capture("portal", during_render=True)
+    scenes = build_scenes(live=True)
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         parts = []
@@ -635,7 +709,7 @@ def main() -> None:
     mode.add_argument(
         "--render",
         action="store_true",
-        help="render docs/cortensor_live_demo.mp4 (needs kokoro-v1 loaded)",
+        help="run the Portal command now, then render docs/cortensor_live_demo.mp4 (needs CORTENSOR_API_KEY and kokoro-v1 loaded)",
     )
     mode.add_argument(
         "--dry-run",
