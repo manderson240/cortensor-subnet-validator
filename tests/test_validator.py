@@ -617,6 +617,8 @@ def test_quorum_needs_enough_validators_and_ignores_bad_signatures(tmp_path, mon
 
 
 def test_quorum_counts_dropped_receipts_in_one_verification_pass(tmp_path, monkeypatch, capsys) -> None:
+    import json
+
     from cortensor_validator import receipts
 
     a, _, pub_a = _batch_receipts(tmp_path, monkeypatch, "val-a")
@@ -631,8 +633,9 @@ def test_quorum_counts_dropped_receipts_in_one_verification_pass(tmp_path, monke
     real = receipts.receipt_valid
     monkeypatch.setattr(receipts, "receipt_valid", lambda r, t: checked.append(r) or real(r, t))
     receipts.run_quorum([a, b], 2, {pub_a, pub_b})
-    # Every receipt is parsed and its signature checked exactly once.
+    # Every receipt is parsed and its signature checked exactly once, each one by itself.
     assert len(checked) == total
+    assert len({json.dumps(r, sort_keys=True) for r in checked}) == total
     assert "dropped 2 receipt(s)" in capsys.readouterr().out
 
 
