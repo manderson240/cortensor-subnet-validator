@@ -765,6 +765,9 @@ def test_batch_fails_closed_on_a_missing_input_or_unwritable_output(tmp_path, ca
         ('{"task_id": "t1", "code": \n', None, "line 1 is not JSON"),
         ('{"task_id": "t1", "input": 1, "expected": 1}\n', None, "line 1 is missing code"),
         ('{"task_id": "t1", "code": "x", "input": 1, "expected": 1}\n', "not hex\n", "is not an ed25519 private key"),
+        ('{"task_id": ["t1"], "code": "x", "input": 1, "expected": 1}\n', None, "line 1 has a non-string task_id"),
+        ('{"task_id": "t1", "code": 5, "input": 1, "expected": 1}\n', None, "line 1 has a non-string code"),
+        (b'{"task_id": "t\xff"}\n', None, "is not UTF-8 text"),
     ],
 )
 def test_batch_fails_closed_on_malformed_tasks_or_key(tmp_path, capsys, tasks_text, key_text, reason) -> None:
@@ -774,7 +777,10 @@ def test_batch_fails_closed_on_malformed_tasks_or_key(tmp_path, capsys, tasks_te
     if key_text is not None:
         key.write_text(key_text)
     tasks = tmp_path / "tasks.jsonl"
-    tasks.write_text(tasks_text)
+    if isinstance(tasks_text, bytes):
+        tasks.write_bytes(tasks_text)
+    else:
+        tasks.write_text(tasks_text)
     out = tmp_path / "out.jsonl"
     capsys.readouterr()
     assert receipts.main(["batch", str(tasks), "--out", str(out), "--key", str(key)]) == 1

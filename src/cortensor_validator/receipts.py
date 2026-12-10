@@ -111,8 +111,12 @@ TASK_FIELDS = ("task_id", "code", "input", "expected")
 
 def read_tasks(tasks_path: Path) -> list[dict[str, Any]] | str:
     """Parse every task line first. Return the tasks, or a one-line reason naming the bad line."""
+    try:
+        text = tasks_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return f"{tasks_path} is not UTF-8 text"
     tasks = []
-    for n, line in enumerate(tasks_path.read_text(encoding="utf-8").splitlines(), 1):
+    for n, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -124,6 +128,9 @@ def read_tasks(tasks_path: Path) -> list[dict[str, Any]] | str:
         missing = [field for field in TASK_FIELDS if field not in task]
         if missing:
             return f"{tasks_path} line {n} is missing {', '.join(missing)}"
+        wrong = [field for field in ("task_id", "code") if not isinstance(task[field], str)]
+        if wrong:
+            return f"{tasks_path} line {n} has a non-string {', '.join(wrong)}"
         tasks.append(task)
     return tasks
 
