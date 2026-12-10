@@ -362,6 +362,10 @@ def verify_file(
 
 def main() -> None:
     """CLI entrypoint."""
+    if len(sys.argv) > 1 and sys.argv[1] in ("batch", "verify", "quorum"):
+        from cortensor_validator import receipts
+
+        sys.exit(receipts.main(sys.argv[1:]))
     parser = argparse.ArgumentParser(description="Cortensor Subnet Task Sentinel")
     parser.add_argument("--code-file", type=Path, default=None, help="Path to code submission")
     parser.add_argument("--task-id", type=str, default="task-custom-01", help="Task identifier")
