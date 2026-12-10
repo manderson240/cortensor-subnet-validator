@@ -107,6 +107,14 @@ def _assert_same_tally(run_js, tmp_path, files, trusted_text, minimum) -> dict:
     return got
 
 
+def _nested(levels: int) -> list:
+    """`levels` lists inside each other. As a receipt field it puts the receipt at depth levels + 1."""
+    value: list = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
 def _named_cases():
     (a, pa), (b, pb), (c, pc), (m, pm) = _key(), _key(), _key(), _key()
     trusted = f"{pa}\n{pb}  # comment\n{pc.upper()}\n"
@@ -163,6 +171,14 @@ def _named_cases():
             {"name": "a", "text": _lines([_signed(a, pa, task_id=1), _signed(b, pb, task_id=1.0), _signed(c, pc, task_id=True)])}
         ],
         "deep nesting": [{"name": "a", "text": "[" * 100000 + "]" * 100000 + "\n" + "{" * 50000 + "\n" + _lines(clean)}],
+        "nesting at depth 64, 65 and 3000": [
+            {
+                "name": "a",
+                "text": _lines([_signed(k, p, extra=_nested(63)) for k, p in ((a, pa), (b, pb))])
+                + _lines([_signed(c, pc, extra=_nested(64))])
+                + _lines([_signed(k, p, extra=_nested(2999)) for k, p in ((a, pa), (b, pb), (c, pc))]),
+            }
+        ],
         "missing field": [
             {
                 "name": "a",
@@ -210,6 +226,8 @@ def test_browser_tally_matches_python_on_named_cases(run_js, tmp_path, minimum) 
             assert got["rows"][0]["yes"] == 2
         if name == "one key in upper and lower case":
             assert got["rows"][0]["yes"] == 2
+        if name == "nesting at depth 64, 65 and 3000":
+            assert got["valid"] == [True, True, False, False, False, False]
     if minimum == 3:
         assert seen == {"ACCEPT", "NO_QUORUM"}
 
@@ -436,6 +454,7 @@ PLANTED_BUGS = {
     ),
     "big integers rounded": ("return new PyNum(BigInt(src).toString());", "return new PyNum(String(value));"),
     "string ids not required": ('if (typeof r.task_id !== "string" || typeof r.code_hash !== "string") return false;', ""),
+    "depth limit off by one": ("if (depth > MAX_DEPTH) return false;", "if (depth > MAX_DEPTH + 1) return false;"),
     "key case kept in votes": (
         "votes.get(key)[r.outcome].add(r.public_key.toLowerCase());",
         "votes.get(key)[r.outcome].add(r.public_key);",

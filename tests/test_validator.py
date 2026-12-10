@@ -616,6 +616,13 @@ def test_quorum_needs_enough_validators_and_ignores_bad_signatures(tmp_path, mon
     assert "dropped 1 receipt(s)" in capsys.readouterr().out
 
 
+def _nest(levels: int) -> list:
+    value: list = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
 def test_quorum_drops_deeply_nested_lines_and_receipts_with_non_string_ids(tmp_path, monkeypatch, capsys) -> None:
     import json
 
@@ -627,6 +634,10 @@ def test_quorum_drops_deeply_nested_lines_and_receipts_with_non_string_ids(tmp_p
     numeric["signature"] = receipts.sign_receipt(numeric, private)
     assert not receipts.receipt_valid(numeric, {pub_a})
     a.write_text(a.read_text() + "[" * 100000 + "]" * 100000 + "\n" + json.dumps(numeric) + "\n")
+    # Depth 64 counts, depth 65 does not, and the browser check uses the same limit.
+    depth = tmp_path / "depth.jsonl"
+    depth.write_text(json.dumps(dict(rows_a[1], extra=_nest(63))) + "\n" + json.dumps(dict(rows_a[1], extra=_nest(64))) + "\n")
+    assert [r is not None for r in receipts.read_receipts(depth)] == [True, False]
     # A line nested past the recursion limit is dropped instead of crashing the CLI.
     assert receipts.run_quorum([a], 1, {pub_a}) == 0
     assert "dropped 2 receipt(s)" in capsys.readouterr().out
@@ -843,3 +854,20 @@ def test_batch_fails_closed_on_malformed_tasks_or_key(tmp_path, capsys, tasks_te
     err = captured.err.strip()
     assert reason in err and err.endswith("no receipts written") and len(err.splitlines()) == 1
     assert captured.out == "" and not out.exists()
+
+
+def test_ablation_table_is_current_for_the_code_tests_and_samples() -> None:
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("ablate", root / "scripts" / "ablate_receipt_checks.py")
+    ablate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ablate)
+    recorded = json.loads((root / "docs" / "receipt_ablation.json").read_text())["inputs"]
+    current = ablate.input_hashes(root)
+    stale = sorted(name for name in recorded.keys() | current.keys() if recorded.get(name) != current.get(name))
+    # A docs edit never shows up here. A change to the code, tests or samples does: rerun the ablation.
+    assert not stale, f"rerun scripts/ablate_receipt_checks.py, these inputs changed: {stale}"
+

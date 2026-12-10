@@ -28,6 +28,8 @@ from cortensor_validator.openminion_agent import CortensorSentinel
 
 FIELDS = ("task_id", "validator_id", "epoch", "outcome", "code_hash", "timestamp_ns", "public_key")
 OUTCOMES = ("CERTIFIED", "REJECTED")
+# A receipt line nested deeper than this is dropped. docs/verify.js uses the same limit.
+MAX_DEPTH = 64
 
 
 def code_hash(code: str) -> str:
@@ -95,6 +97,18 @@ def receipt_valid(receipt: Any, trusted: set[str]) -> bool:
     return True
 
 
+def _within_depth(value: Any) -> bool:
+    """True when no list or object is nested more than MAX_DEPTH deep. Counted without recursion."""
+    stack = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (dict, list)):
+            if depth > MAX_DEPTH:
+                return False
+            stack.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    return True
+
+
 def read_receipts(path: Path) -> list[Any]:
     """One JSON value per line. A line that is not JSON, or is nested too deeply, becomes None, which never validates."""
     out: list[Any] = []
@@ -102,9 +116,10 @@ def read_receipts(path: Path) -> list[Any]:
         if not line.strip():
             continue
         try:
-            out.append(json.loads(line))
+            value = json.loads(line)
         except (ValueError, RecursionError):
-            out.append(None)
+            value = None
+        out.append(value if _within_depth(value) else None)
     return out
 
 
