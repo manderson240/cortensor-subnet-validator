@@ -101,13 +101,14 @@ Full report: [docs/cortensor_openminion_feedback_report.md](https://github.com/m
 - A live Portal task takes 5 to 6 LLM calls and over 10 minutes per task on `oss-20b`.
 - The safety check is a static denylist plus a child process with a wall clock kill and memory and CPU limits, not a full sandbox. The child shares the host filesystem and network, so a production validator should add a container.
 - The resource limits need Unix.
+- Receipts are HMAC signed with a shared key, so any validator that can verify a receipt can also forge one. A public verifier would need public key signatures, which I have not built. See "Fit with Cortensor validation" in the README (https://github.com/manderson240/cortensor-subnet-validator#fit-with-cortensor-validation).
 
 The full list is in the README under Limits.
 
 ### Future roadmap
 - Get upstream contributions reviewed and merged (`openminion/openminion#734` circular import fix and `cortensor/community-projects#104` app submission).
 - Add caller-bound argument validation helpers in OpenMinion policies so validators can pin submitted code hashes before execution.
-- Expand deterministic sandbox rules and support batch subnet task queueing for continuous Cortensor validator nodes.
+- Expand deterministic sandbox rules and replace the shared key with public key signatures so a third party can verify receipts.
 
 ```bash
 git clone https://github.com/manderson240/cortensor-subnet-validator.git

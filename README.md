@@ -22,14 +22,14 @@ Demo video (177 s, 2560x1440, narrated, includes a replay of a real live Cortens
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
 | Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What I Learned |
-| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel batch`, `verify` and `quorum` turn it into a queue with signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,700 lines of Python (1,689 lines in `src/cortensor_validator/`) |
+| Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel batch`, `verify` and `quorum` run it over a file of tasks with signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,700 lines of Python (1,689 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
 | Checklist: SDK workflow explanation | How it works below |
 | Checklist: one working example | `uv run sentinel`, output below |
 | Checklist: Building Blocks Tested and What We Learned notes | Report sections 2 and 4, summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
 | Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted while asking for rebases and description fixes ([latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6164209216)). Hosted checks are still pending. The PR is not merged yet |
 
-Two commands, no network, no model. Output from my run on 2026-12-05 (the session id and the millisecond figure vary):
+Two commands, no network, no model. Output from my run on 2026-12-09 (the session id and the millisecond figure vary):
 
 ```bash
 uv run sentinel
@@ -41,11 +41,11 @@ uv run pytest -q
     - Tools registered: audit_code_safety, execute_test_case, verify_via_hosted_portal, create_attestation_receipt
     Status:          CERTIFIED
     Status:          REJECTED
-  SENTINEL COMPLETE: both verdicts as expected in 12.3ms
+  SENTINEL COMPLETE: both verdicts as expected in 11.6ms
 ```
 
 ```text
-38 passed in 16.61s
+38 passed in 16.90s
 ```
 
 ### OpenMinion SDK features used
