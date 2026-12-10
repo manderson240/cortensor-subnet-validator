@@ -719,12 +719,15 @@ def render() -> None:
                 str(lst),
                 "-c",
                 "copy",
-                str(OUTPUT),
+                str(run_file.with_suffix(".mp4")),
             ],
             check=True,
             capture_output=True,
         )
-    shutil.move(run_file, CAPTURE)  # scratch and repo can be on different filesystems
+    # Scratch and repo can be on different filesystems. Both files move only after ffmpeg succeeded,
+    # so a failed render leaves the committed video and capture as they were.
+    shutil.move(run_file.with_suffix(".mp4"), OUTPUT)
+    shutil.move(run_file, CAPTURE)
     print(f"wrote {OUTPUT} ({_duration(OUTPUT):.1f} s) and {CAPTURE}")
 
 
