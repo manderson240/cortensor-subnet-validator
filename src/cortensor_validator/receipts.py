@@ -223,7 +223,11 @@ def main(argv: list[str]) -> int:
             return 1
         return 0
     if args.command == "batch":
-        return run_batch(args.tasks, args.out, args.key)
+        try:
+            return run_batch(args.tasks, args.out, args.key)
+        except OSError as err:
+            print(f"cannot use {err.filename}: {err.strerror}, no receipts written", file=sys.stderr)
+            return 1
     try:
         if args.command == "verify":
             return run_verify(args.receipts, load_trusted(args.trusted))

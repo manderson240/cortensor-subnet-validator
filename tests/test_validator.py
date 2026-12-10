@@ -737,3 +737,23 @@ def test_verify_and_quorum_fail_closed_on_a_missing_file(tmp_path, monkeypatch, 
         err = capsys.readouterr().err.strip()
         assert err.startswith("cannot read ") and err.endswith("nothing verified")
         assert "Traceback" not in err and len(err.splitlines()) == 1
+
+
+def test_batch_fails_closed_on_a_missing_input_or_unwritable_output(tmp_path, capsys) -> None:
+    from cortensor_validator import receipts
+
+    key, _ = _make_validator(tmp_path, "honest")
+    tasks = Path(__file__).resolve().parents[1] / "examples" / "tasks.jsonl"
+    out = tmp_path / "out.jsonl"
+    capsys.readouterr()
+    cases = [
+        ["batch", str(tmp_path / "missing.jsonl"), "--out", str(out), "--key", str(key)],
+        ["batch", str(tasks), "--out", str(out), "--key", str(tmp_path / "missing.key")],
+        ["batch", str(tasks), "--out", str(tmp_path / "no_dir" / "out.jsonl"), "--key", str(key)],
+    ]
+    for argv in cases:
+        assert receipts.main(argv) == 1
+        err = capsys.readouterr().err.strip()
+        assert err.startswith("cannot use ") and err.endswith("no receipts written")
+        assert len(err.splitlines()) == 1
+    assert not out.exists()
