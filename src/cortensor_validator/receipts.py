@@ -106,15 +106,42 @@ def read_receipts(path: Path) -> list[Any]:
     return out
 
 
+TASK_FIELDS = ("task_id", "code", "input", "expected")
+
+
+def read_tasks(tasks_path: Path) -> list[dict[str, Any]] | str:
+    """Parse every task line first. Return the tasks, or a one-line reason naming the bad line."""
+    tasks = []
+    for n, line in enumerate(tasks_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            task = json.loads(line)
+        except ValueError:
+            return f"{tasks_path} line {n} is not JSON"
+        if not isinstance(task, dict):
+            return f"{tasks_path} line {n} is not a JSON object"
+        missing = [field for field in TASK_FIELDS if field not in task]
+        if missing:
+            return f"{tasks_path} line {n} is missing {', '.join(missing)}"
+        tasks.append(task)
+    return tasks
+
+
 def run_batch(tasks_path: Path, out_path: Path, key_path: Path) -> int:
-    private = load_private_key(key_path)
+    try:
+        private = load_private_key(key_path)
+    except ValueError:
+        print(f"{key_path} is not an ed25519 private key, no receipts written", file=sys.stderr)
+        return 1
+    tasks = read_tasks(tasks_path)
+    if isinstance(tasks, str):
+        print(f"{tasks}, no receipts written", file=sys.stderr)
+        return 1
     pub = public_hex(private)
     sentinel = CortensorSentinel()
     receipts = []
-    for line in tasks_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        task = json.loads(line)
+    for task in tasks:
         passed, _ = sentinel.verify_submission(
             task_id=task["task_id"],
             code=task["code"],

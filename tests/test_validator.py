@@ -757,3 +757,28 @@ def test_batch_fails_closed_on_a_missing_input_or_unwritable_output(tmp_path, ca
         assert err.startswith("cannot use ") and err.endswith("no receipts written")
         assert len(err.splitlines()) == 1
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("tasks_text", "key_text", "reason"),
+    [
+        ('{"task_id": "t1", "code": \n', None, "line 1 is not JSON"),
+        ('{"task_id": "t1", "input": 1, "expected": 1}\n', None, "line 1 is missing code"),
+        ('{"task_id": "t1", "code": "x", "input": 1, "expected": 1}\n', "not hex\n", "is not an ed25519 private key"),
+    ],
+)
+def test_batch_fails_closed_on_malformed_tasks_or_key(tmp_path, capsys, tasks_text, key_text, reason) -> None:
+    from cortensor_validator import receipts
+
+    key, _ = _make_validator(tmp_path, "honest")
+    if key_text is not None:
+        key.write_text(key_text)
+    tasks = tmp_path / "tasks.jsonl"
+    tasks.write_text(tasks_text)
+    out = tmp_path / "out.jsonl"
+    capsys.readouterr()
+    assert receipts.main(["batch", str(tasks), "--out", str(out), "--key", str(key)]) == 1
+    captured = capsys.readouterr()
+    err = captured.err.strip()
+    assert reason in err and err.endswith("no receipts written") and len(err.splitlines()) == 1
+    assert captured.out == "" and not out.exists()
