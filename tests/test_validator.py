@@ -714,3 +714,26 @@ def test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero(tmp
     trusted.write_text(pub + "\n")
     with pytest.raises(SystemExit):
         receipts.main(["quorum", str(forged), "--trusted", str(trusted), "--min", "0"])
+
+
+def test_verify_and_quorum_fail_closed_on_a_missing_file(tmp_path, monkeypatch, capsys) -> None:
+    from cortensor_validator import receipts
+
+    key, pub = _make_validator(tmp_path, "honest")
+    good, _, _ = _batch_receipts(tmp_path, monkeypatch, "val-a", key=key)
+    trusted = tmp_path / "trusted.txt"
+    trusted.write_text(pub + "\n")
+    missing = tmp_path / "missing.jsonl"
+    no_keys = tmp_path / "no_keys.txt"
+    capsys.readouterr()
+    cases = [
+        ["verify", str(missing), "--trusted", str(trusted)],
+        ["verify", str(good), "--trusted", str(no_keys)],
+        ["quorum", str(good), str(missing), "--trusted", str(trusted), "--min", "1"],
+        ["quorum", str(good), "--trusted", str(no_keys), "--min", "1"],
+    ]
+    for argv in cases:
+        assert receipts.main(argv) == 1
+        err = capsys.readouterr().err.strip()
+        assert err.startswith("cannot read ") and err.endswith("nothing verified")
+        assert "Traceback" not in err and len(err.splitlines()) == 1

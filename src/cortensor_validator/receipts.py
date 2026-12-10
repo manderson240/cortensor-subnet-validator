@@ -224,6 +224,10 @@ def main(argv: list[str]) -> int:
         return 0
     if args.command == "batch":
         return run_batch(args.tasks, args.out, args.key)
-    if args.command == "verify":
-        return run_verify(args.receipts, load_trusted(args.trusted))
-    return run_quorum(args.receipts, args.minimum, load_trusted(args.trusted))
+    try:
+        if args.command == "verify":
+            return run_verify(args.receipts, load_trusted(args.trusted))
+        return run_quorum(args.receipts, args.minimum, load_trusted(args.trusted))
+    except OSError as err:
+        print(f"cannot read {err.filename}: {err.strerror}, nothing verified", file=sys.stderr)
+        return 1
