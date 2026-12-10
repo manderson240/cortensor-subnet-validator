@@ -616,6 +616,26 @@ def test_quorum_needs_enough_validators_and_ignores_bad_signatures(tmp_path, mon
     assert "dropped 1 receipt(s)" in capsys.readouterr().out
 
 
+def test_quorum_counts_dropped_receipts_in_one_verification_pass(tmp_path, monkeypatch, capsys) -> None:
+    from cortensor_validator import receipts
+
+    a, _, pub_a = _batch_receipts(tmp_path, monkeypatch, "val-a")
+    b, rows_b, pub_b = _batch_receipts(tmp_path, monkeypatch, "val-b")
+    flip = {"CERTIFIED": "REJECTED", "REJECTED": "CERTIFIED"}
+    # Two edited outcomes break two signatures.
+    _write(b, [dict(r, outcome=flip[r["outcome"]]) for r in rows_b[:2]] + rows_b[2:])
+    total = len(receipts.read_receipts(a)) + len(receipts.read_receipts(b))
+    rows, dropped = receipts.tally_with_dropped([a, b], 2, {pub_a, pub_b})
+    assert dropped == 2 and rows
+    checked = []
+    real = receipts.receipt_valid
+    monkeypatch.setattr(receipts, "receipt_valid", lambda r, t: checked.append(r) or real(r, t))
+    receipts.run_quorum([a, b], 2, {pub_a, pub_b})
+    # Every receipt is parsed and its signature checked exactly once.
+    assert len(checked) == total
+    assert "dropped 2 receipt(s)" in capsys.readouterr().out
+
+
 def test_quorum_ignores_a_validator_whose_key_is_not_trusted(tmp_path, monkeypatch) -> None:
     from cortensor_validator.receipts import tally
 

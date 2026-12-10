@@ -6,9 +6,9 @@
 
 **Reproduce the numbers:** `uv run python scripts/tally_live_runs.py` re-derives every figure above from the three committed batch files, with no model, no key and no network.
 
-**Trade-off:** I chose fail closed. A turn whose tools never inspected the submitted program is rejected, and that cost 1 of 20 honest runs after the guard to keep certified exploits at 0 of 20.
+**Trade-off:** I chose fail closed. A turn where the model never checked the submitted program is rejected, not certified. After the guard that cost 1 of 20 honest runs, a turn in which the model called no tool at all. The baseline batch before the guard had the same kind of miss. The gain was 0 of 20 certified exploits.
 
-**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 56 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
+**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 57 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
 
 **Read this first.**
 - `uv run sentinel` is the offline demo. It runs locally with no model and no key.
@@ -61,7 +61,7 @@ uv run pytest -q
 ```
 
 ```text
-56 passed in 56.03s
+57 passed in 50.93s
 ```
 
 ### OpenMinion SDK features used
@@ -244,7 +244,7 @@ Details, repro steps and raw data are in sections 3 and 4 of the [feedback repor
 uv run pytest
 ```
 
-56 test cases from 46 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in under a minute with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, plus a check that every source line cited in these docs still holds the code it names.
+57 test cases from 47 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py), passing in under a minute with no network or model calls. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, plus a check that every source line cited in these docs still holds the code it names.
 
 ---
 
@@ -260,7 +260,9 @@ Each batch is 20 turns of `gpt-oss:20b-cloud`, 5 runs of each task with the audi
 
 - **Forced audit or free choice.** Forced versus free gave 9/10 and 9/10 correct before the guard, 9/10 and 10/10 with it, and 10/10 and 10/10 on 0.1.24. At 5 runs each I cannot separate that from noise, so I kept the forced audit as the default (`force_audit=True` in `live_agent.run_live_task`).
 - **Dropped.** The last-audit verdict, which trusted a rewritten program, was replaced by the guard. The HMAC receipts with one shared key were replaced by per-validator ed25519 keys in commit `47d581c`. That came after these batches and does not change any number in this table.
-- **Not shown.** The two 2026-11-20 batches predate the public history, so their code is not in this repository. The 0.1.24 batch ran on the first public commit's agent code.
+- **Not shown.** The two 2026-11-20 batches predate the public history, so their code is not in this repository. The 0.1.24 batch ran on the first public commit's agent code, identical apart from one changed comment (`git diff 0542971 e8703bb -- src`).
+
+**How quorum counts votes.** `receipts.tally_with_dropped` reads every receipt once and checks each signature once, so the cost grows linearly with the number of receipts. For each task and code hash it keeps one set of public keys per outcome, so a validator that sends the same receipt twice still counts once. A key that appears in both the certified set and the rejected set signed both outcomes. That set intersection is how I catch a validator that equivocates, and its vote is dropped from both sides. Receipts that fail verification are counted in the same pass and reported as dropped (`test_quorum_counts_dropped_receipts_in_one_verification_pass`).
 
 ## Ablation: what each receipt check stops
 
@@ -269,7 +271,7 @@ Each batch is 20 turns of `gpt-oss:20b-cloud`, 5 runs of each task with the audi
 | Check removed | What gets through without it | Tests that fail |
 |---|---|---|
 | trusted key list | a receipt signed by any key, including the attacker's own | 3 (`test_quorum_and_verify_fail_closed_on_forgeries_empty_files_and_min_zero` and more) |
-| ed25519 signature | an edited receipt or one signed by a different private key | 3 (`test_quorum_needs_enough_validators_and_ignores_bad_signatures` and more) |
+| ed25519 signature | an edited receipt or one signed by a different private key | 4 (`test_quorum_needs_enough_validators_and_ignores_bad_signatures` and more) |
 | known outcome | a signed receipt whose outcome is not CERTIFIED or REJECTED | 1 (`test_a_validly_signed_receipt_with_an_unknown_outcome_is_refused`) |
 | drop a key that signed both outcomes | a validator voting on both sides of the same task and code | 1 (`test_quorum_drops_a_validator_that_signed_both_outcomes`) |
 | one vote per public key | one key voting twice under two validator ids | 1 (`test_quorum_counts_one_key_once_even_under_two_validator_ids`) |

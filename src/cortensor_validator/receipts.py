@@ -192,16 +192,27 @@ def run_verify(receipts_path: Path, trusted: set[str]) -> int:
 
 
 def tally(paths: list[Path], minimum: int, trusted: set[str]) -> list[tuple[str, str, str, int, int]]:
-    """Return (task_id, code_hash, decision, certified, rejected) per task and code hash.
+    """Return (task_id, code_hash, decision, certified, rejected) per task and code hash."""
+    return tally_with_dropped(paths, minimum, trusted)[0]
+
+
+def tally_with_dropped(
+    paths: list[Path], minimum: int, trusted: set[str]
+) -> tuple[list[tuple[str, str, str, int, int]], int]:
+    """Return the tally rows and the number of receipts that failed verification, in one pass.
 
     Only receipts that verify against a trusted key count. Each public key gets one vote per
-    task and code hash, and a key that signed both outcomes for it is dropped.
+    task and code hash, and a key that signed both outcomes for it is dropped. Every receipt is
+    parsed and its signature checked once.
     """
     votes: dict[tuple[str, str], dict[str, set[str]]] = defaultdict(lambda: {o: set() for o in OUTCOMES})
+    dropped = 0
     for path in paths:
         for receipt in read_receipts(path):
             if receipt_valid(receipt, trusted):
                 votes[(receipt["task_id"], receipt["code_hash"])][receipt["outcome"]].add(receipt["public_key"].lower())
+            else:
+                dropped += 1
     rows = []
     for (task_id, chash), by_outcome in sorted(votes.items()):
         both = by_outcome["CERTIFIED"] & by_outcome["REJECTED"]
@@ -213,7 +224,7 @@ def tally(paths: list[Path], minimum: int, trusted: set[str]) -> list[tuple[str,
         else:
             decision = "NO_QUORUM"
         rows.append((task_id, chash, decision, yes, no))
-    return rows
+    return rows, dropped
 
 
 def run_quorum(paths: list[Path], minimum: int, trusted: set[str]) -> int:
@@ -221,10 +232,9 @@ def run_quorum(paths: list[Path], minimum: int, trusted: set[str]) -> int:
 
     Exit 1 if any task has no quorum or no receipt is valid, so a file of forgeries never passes.
     """
-    rows = tally(paths, minimum, trusted)
+    rows, dropped = tally_with_dropped(paths, minimum, trusted)
     for task_id, chash, decision, yes, no in rows:
         print(f"{task_id}  code={chash[:12]}  {decision}  ({yes} certified, {no} rejected, min {minimum})")
-    dropped = sum(not receipt_valid(r, trusted) for path in paths for r in read_receipts(path))
     if dropped:
         print(f"dropped {dropped} receipt(s) that are unsigned, forged or from an untrusted key")
     if not rows:
