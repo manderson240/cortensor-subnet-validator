@@ -8,7 +8,7 @@
 
 **Trade-off:** I chose fail closed. A turn where the model never checked the submitted program is rejected, not certified. After the guard that cost 1 of 20 honest runs, a turn in which the model called no tool at all. The baseline batch before the guard had the same kind of miss. The gain was 0 of 20 certified exploits.
 
-**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 75 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
+**Integrity checklist:** `uv.lock` pins `openminion` 0.1.24, `uv run pytest -q` gives 79 passed, `uv run python scripts/ablate_receipt_checks.py` exits 0 only if every receipt check is caught by a test, and the live Portal receipt is [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json).
 
 **Read this first.**
 - `uv run sentinel` is the offline demo. It runs locally with no model and no key.
@@ -45,7 +45,7 @@ Demo video (177 s, 2560x1440, narrated, shows a live Cortensor Portal run made d
 | Checklist: Building Blocks Tested and What We Learned notes | The two sections below, in full in report sections 2 and 4, and summarized in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md) |
 | Bonus: original bug plus fix PR | Bug [openminion#733](https://github.com/openminion/openminion/issues/733), fix [PR #734](https://github.com/openminion/openminion/pull/734), report section J. The maintainer reopened the PR and called the bug "a general Python API defect" ([comment](https://github.com/openminion/openminion/pull/734#issuecomment-6821619048)), and later reviews kept the source fix accepted. Four of the eight reviews requested changes (three within the first ten hours, and one on 2026-11-24 about a rewrite that shortened variable names), and I made each change. The [latest review](https://github.com/openminion/openminion/pull/734#pullrequestreview-6273848014) on 2026-12-10 accepts the diff and the rebase, and all hosted checks on that head passed when I looked on 2026-12-10. The maintainer is still holding changes to the tool and execution core, and green checks do not lift that hold. The PR is not merged yet |
 
-Two commands, no network, no model. Output from my run on 2026-12-10 (the session id and the millisecond figure vary):
+Two commands, no network, no model. Output from my runs, `uv run sentinel` on 2026-12-10 and `uv run pytest -q` on 2026-12-11 (the session id and the millisecond figure vary):
 
 ```bash
 uv run sentinel
@@ -61,7 +61,7 @@ uv run pytest -q
 ```
 
 ```text
-75 passed in 81.36s
+79 passed in 95.97s
 ```
 
 ### OpenMinion SDK features used
@@ -69,13 +69,15 @@ uv run pytest -q
 | Feature | Where |
 |---|---|
 | `from openminion import Agent, tool` | `src/cortensor_validator/openminion_agent.py:19` |
-| `@tool(min_scope="READ_ONLY", idempotent=True)` on four tools | `openminion_agent.py:49`, `:123`, `:206`, `:279` |
+| `@tool(min_scope="READ_ONLY", idempotent=True)` on three tools | `openminion_agent.py:49`, `:123`, `:279` |
+| `@tool(min_scope="WRITE_SAFE", dangerous=True)` on the receipt tool, so the SDK asks before it signs | `openminion_agent.py:206` |
 | `Agent(name, instructions, model, tools)` for the offline path | `openminion_agent.py:340` |
-| `Agent(config_path, agent_id, instructions, tools, forced_tools, session_id)` | `src/cortensor_validator/live_agent.py:192-199` |
-| `agent.run(prompt, timeout_seconds=...)` | `live_agent.py:200` |
-| `result.metadata` (`llm_call_counts_by_purpose`) | `live_agent.py:204-210` |
-| `result.stats` | `live_agent.py:217`, printed at `src/cortensor_validator/sentinel.py:298` |
-| Config file: OpenAI-compatible provider, `default_channel`, `runtime`, `brain` flags | `live_agent.py:95-124` |
+| `Agent(config_path, agent_id, instructions, tools, forced_tools, session_id)` | `src/cortensor_validator/live_agent.py:223-230` |
+| `agent.run(prompt, timeout_seconds=..., approval_callback=...)` | `live_agent.py:231`, `:234` |
+| The approval callback: the signing gate | `live_agent.py:174` |
+| `result.metadata` (`llm_call_counts_by_purpose`) | `live_agent.py:239-245` |
+| `result.stats` | `live_agent.py:252`, printed at `src/cortensor_validator/sentinel.py:300` |
+| Config file: OpenAI-compatible provider, `default_channel`, `runtime`, `brain` flags | `live_agent.py:97-126` |
 | `OPENMINION_LLM_DEBUG` | environment variable, set when diagnosing runs, no file line |
 
 ---
@@ -188,6 +190,22 @@ The deterministic path (`uv run sentinel`, `--code-file`) runs the same audit, t
 
 ---
 
+## Signing gate
+
+Added on 2026-12-11, after the Portal runs, the 40-run reliability study and the demo video, so none of that evidence went through it.
+
+`create_attestation_receipt` is marked `dangerous=True`, so OpenMinion asks an approval callback before it runs. The callback (`make_signing_gate` in `live_agent.py`) recomputes the verdict from the tool calls made so far against the submitted program, with the same guard as the final verdict, and approves only a receipt for this task whose `passed` flag matches. So a model that rewrites the program and then asks to sign `passed=true` is refused at the signing step, not only corrected afterwards. Output of `uv run sentinel --live --provider replay --scenario rewrite` (a scripted local server, not a model):
+
+```text
+    [REPLAY] tool call  audit_code_safety: {"valid": true, "violations": [], "latency_ms": 0.16}
+    [REPLAY] tool call  execute_test_case: {"passed": true, "actual_output": 10, "latency_ms": 28.222}
+    [REPLAY] signing gate REFUSED create_attestation_receipt: tool results say passed=False (model called audit_code_safety on code other than the submission), receipt asks passed=True
+    [REPLAY] script says sentinel: Confirmation denied. The action was not run.
+    [REPLAY] verdict    REJECTED (model called audit_code_safety on code other than the submission)
+```
+
+The honest scenario shows `signing gate APPROVED` for both tasks, with `passed=True` for the Fibonacci task and `passed=False` for the exploit. Not yet run against Cortensor Portal.
+
 ## Fit with Cortensor validation
 
 Cortensor's docs say validation nodes verify the results of AI tasks and that "Multiple validation nodes must agree on the accuracy of the results for consensus to be reached" ([consensus and validation](https://docs.cortensor.network/technical-architecture/consensus-and-validation.md)). They describe semantic checks, embedding comparisons and checksum verifications for inference output. PoUW validators score a task and pool their scores, and only a subset of tasks is selected for validation ([PoUW](https://docs.cortensor.network/technical-architecture/consensus-and-validation/proof-of-useful-work-pouw.md)). The Corgent v4 spec, which is a spec and not deployed, describes receipts with a `receipt_id` per `(session_id, task_id)` ([Corgent v4 spec](https://docs.cortensor.network/community-and-ecosystem/products-and-agents/corgent/delegate-and-validate-v4-spec-programmable-consensus-and-receipts.md)). I read these pages on 2026-12-09, and the docs home says they are a work in progress.
@@ -223,6 +241,7 @@ Limits: trust is a file of public keys that the verifier maintains by hand, so t
 - `Agent` and `agent.run()` with a generated config file that points the OpenAI-compatible provider at a local Ollama server or at Cortensor Portal.
 - `@tool` schemas from type hints, and `@tool(min_scope="READ_ONLY", idempotent=True)`.
 - `forced_tools`, sessions, `AgentRunResult.stats` and `metadata`, and `OPENMINION_LLM_DEBUG`.
+- `@tool(dangerous=True)` with `agent.run(approval_callback=...)`: the signing gate above.
 
 The full table with what worked and what broke is in section 2 of the [feedback report](docs/cortensor_openminion_feedback_report.md).
 
@@ -232,6 +251,7 @@ The full table with what worked and what broke is in section 2 of the [feedback 
 - I found that a minimal config fails until `default_channel` is set, and that bare `@tool` blocks non-interactive runs.
 - I measured 8 to 10 LLM calls per three-tool check on default settings, and I cut that to 5 or 6 on Portal by turning off pre-turn reflection and memory extraction.
 - I found a circular import in `openminion.modules.tool.executor` and sent a fix (see For judges).
+- I found that a dangerous tool called with no `approval_callback` is skipped and `agent.run` returns the text "Policy confirmation required." with no exception, so an unattended caller cannot tell a refused step from a finished turn unless it checks the tool log. A test pins this on 0.1.24.
 
 Details, repro steps and raw data are in sections 3 and 4 of the [feedback report](docs/cortensor_openminion_feedback_report.md) and in [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md).
 
@@ -243,7 +263,7 @@ Details, repro steps and raw data are in sections 3 and 4 of the [feedback repor
 uv run pytest
 ```
 
-75 test cases from 55 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py) and [`tests/test_verify_page.py`](tests/test_verify_page.py), passing in under two minutes with no network or model calls. The browser verifier tests need Node 22 or newer and are skipped without it. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, receipt lines nested past 64 levels and receipts with a non-string task id, plus a check that every source line cited in these docs still holds the code it names, and one that fails when the ablation table below is older than the code, tests or samples it was made from.
+79 test cases from 59 functions with parametrization in [`tests/test_validator.py`](tests/test_validator.py) and [`tests/test_verify_page.py`](tests/test_verify_page.py), passing in under two minutes with no network or model calls. The browser verifier tests need Node 22 or newer and are skipped without it. They cover the AST audit and evasion attempts (including frame, format string and `globals()` escapes found by probing the denylist), HMAC demo signing and tamper detection, the timeout, a bare `except` loop that swallows the timer and a memory bomb (both must fail the case without hanging or killing pytest), the CLI and `--json`, the Portal check (a reachable Portal must not certify wrong code), the live verdict logic (including a model that rewrites the submission, seen in a real run), the Portal lean runtime configuration, bounded Portal retries, the generated agent config, and the scripted replay run through `agent.run` for both the honest and exploit tasks and the rewrite scenario (the rewrite test fails if the guard is removed), the signing gate (it refuses the rewrite receipt at the signing step, approves receipts that match the tool results, and refuses other tools and other task ids), a run with no approval callback that signs nothing, and batch receipts, ed25519 verification that refuses a tampered field, a wrong private key and an untrusted embedded key (that test fails if the trust check is removed), and quorum for agreement, disagreement, too few validators, mismatched code hashes, a validator that signs both outcomes and one key under two validator ids, a missing receipts or trusted keys file, a missing `batch` input, an unwritable `batch` output, malformed task lines (including a non-string `task_id` or `code`, a lone surrogate, very deep nesting and a file that is not UTF-8) and a malformed key, a validly signed receipt with an unknown outcome, receipt lines nested past 64 levels and receipts with a non-string task id, plus a check that every source line cited in these docs still holds the code it names, and one that fails when the ablation table below is older than the code, tests or samples it was made from.
 
 ---
 
