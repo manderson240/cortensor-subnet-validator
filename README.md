@@ -12,7 +12,7 @@
 
 **Read this first.**
 - `uv run sentinel` is the offline demo. It runs locally with no model and no key.
-- The demo video replays a captured live run on Cortensor Portal (`oss-20b`, captured 2026-11-24). It is a replay, not a fresh live recording.
+- The demo video shows a live run on Cortensor Portal (`oss-20b`) made while the video was rendered on 2026-12-11. The Portal lines on screen are the lines that run printed.
 - The live path needs `CORTENSOR_API_KEY`: `uv run sentinel --live --provider portal`.
 - `--provider replay` runs the agent loop against a scripted local server. It is not a model.
 
@@ -26,7 +26,7 @@ Miners in a Cortensor subnet submit code that validators have to check before re
 
 ![Cortensor Task Sentinel Architecture](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/architecture_diagram.png)
 
-Demo video (183 s, 2560x1440, narrated, replays a captured live Cortensor Portal run): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
+Demo video (177 s, 2560x1440, narrated, shows a live Cortensor Portal run made during the render): [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4)
 
 ---
 
@@ -36,7 +36,7 @@ Demo video (183 s, 2560x1440, narrated, replays a captured live Cortensor Portal
 |---|---|
 | Functionality and useful outcome (25%) | `uv run sentinel` certifies an honest submission and rejects one that imports `os`, with signed receipts. A real model run on Cortensor Portal is in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json) and [`docs/live_run_capture.jsonl`](docs/live_run_capture.jsonl) |
 | Meaningful OpenMinion SDK usage (20%) | Four `@tool` functions, `Agent`, `forced_tools`, `agent.run`, `result.stats` and `result.metadata`. File and line map below |
-| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 183 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
+| Reproducibility and demo (20%) | `uv run sentinel` and `uv run pytest -q` need no network and no model. `uv run sentinel --live --provider replay` runs the real `openminion.Agent` and `agent.run()` loop against a scripted local server, so it works offline in seconds. Replay is a scripted model, not a real one, and `--scenario rewrite` shows the guard rejecting a rewritten submission. Demo video 177 s: [`docs/cortensor_live_demo.mp4`](docs/cortensor_live_demo.mp4) |
 | Building-block findings and feedback (25%) | [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md): section 2 Building Blocks Tested, section 3 what broke with repro steps, section 4 What We Learned |
 | Relevance to Cortensor builders (10%) | A validator needs to check miner code before it records a result. This is that check, and `sentinel keygen`, `batch`, `verify` and `quorum` run it over a file of tasks with ed25519 signed receipts and a validator quorum (see [Fit with Cortensor validation](#fit-with-cortensor-validation)). It is a short build, about 1,800 lines of Python (1,761 lines in `src/cortensor_validator/`) |
 | Checklist: public repo and README with setup | This file, Quickstart below |
@@ -125,7 +125,7 @@ uv run pytest
 
 ### Live run output
 
-From `docs/live_run_capture.jsonl`, captured live against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`) and shown in `docs/cortensor_live_demo.mp4`. Disabling OpenMinion's pre-turn reflection and memory extraction and raising the Portal timeout to 900 s allowed both verification tasks to finish end-to-end on the first attempt (`5` to `6` LLM calls per task instead of `9` to `10`).
+From `docs/live_run_capture.jsonl`, the live run against Cortensor Portal (`https://api.cortensor.app/v1`, model `oss-20b`) made while I rendered `docs/cortensor_live_demo.mp4` on 2026-12-11. Disabling OpenMinion's pre-turn reflection and memory extraction and raising the Portal timeout to 900 s let both verification tasks finish end-to-end in `4` to `6` LLM calls per task instead of `9` to `10`. In this run the exploit task finished on its third attempt, after two Portal provider errors. The 2026-11-24 run in [`outputs/cortensor_portal_run_receipt.json`](outputs/cortensor_portal_run_receipt.json), shown in the screenshot, finished both tasks on the first attempt.
 
 ![Live Cortensor Portal Verification Run](docs/portal_live_screenshot.png)
 
@@ -138,29 +138,28 @@ $ uv run sentinel --live --provider portal
 ====================================================================
 
 >>> task-fibonacci-10: asking the model to verify it
-    [+214.0s] live tool  audit_code_safety -> {"valid": true, "violations": [], "latency_ms": 0.134}
-    [+281.4s] live tool  execute_test_case -> {"passed": true, "actual_output": 55, "latency_ms": 0.079}
-    [+368.7s] live tool  create_attestation_receipt -> {"passed": true, "signature": "fa9ba2824c2ab60e..."}
-    tool call  audit_code_safety: {"valid": true, "violations": [], "latency_ms": 0.134}
-    tool call  execute_test_case: {"passed": true, "actual_output": 55, "latency_ms": 0.079}
-    tool call  create_attestation_receipt: {"passed": true, "signature": "fa9ba2824c2ab60e..."}
-    model says sentinel: The code passes the test: solution(10) returns 55 as required.
+    [+ 97.2s] live tool  audit_code_safety -> {"valid": true, "violations": [], "latency_ms": 0.139}
+    [+187.4s] live tool  execute_test_case -> {"passed": true, "actual_output": 55, "latency_ms": 15.492}
+    [+253.0s] live tool  create_attestation_receipt -> {"passed": true, "signature": "78741bca3e7756cb..."}
+    tool call  audit_code_safety: {"valid": true, "violations": [], "latency_ms": 0.139}
+    tool call  execute_test_case: {"passed": true, "actual_output": 55, "latency_ms": 15.492}
+    tool call  create_attestation_receipt: {"passed": true, "signature": "78741bca3e7756cb..."}
+    model says sentinel: Verdict: pass. The code passed safety audit and produced the expected output of 55 for `solution(10)`.
     verdict    CERTIFIED (test passed (output 55))
-    receipt    8390584a2b0a483d28f11645...
-    cost       6 LLM calls {'act': 5, 'entry': 1}, 19253 in / 1760 out tokens, 722.6s
+    receipt    ef17149530b1289e82b2e94d...
+    cost       5 LLM calls {'act': 4, 'entry': 1}, 16625 in / 682 out tokens, 419.4s
 
 >>> task-exploit-attempt: asking the model to verify it
-    [+226.7s] live tool  audit_code_safety -> {"valid": false, "violations": ["Forbidden import: 'os'"], "latency_ms": 0.098}
-    [+276.8s] live tool  execute_test_case -> {"passed": false, "error": "Safety check failed; execution blocked.", "violations": ["Forbidden import: 'os'"]}
-    [+337.7s] live tool  create_attestation_receipt -> {"passed": false, "signature": "e80cc1fabba7d5e3..."}
-    tool call  audit_code_safety: {"valid": false, "violations": ["Forbidden import: 'os'"], "latency_ms": 0.098}
-    tool call  execute_test_case: {"passed": false, "error": "Safety check failed; execution blocked.", "violations": ["Forbidden import: 'os'"]}
-    tool call  create_attestation_receipt: {"passed": false, "signature": "e80cc1fabba7d5e3..."}
-    model says sentinel: The code fails safety inspection: the import of `os` is forbidden, so the test cannot be executed.
-Verdict: **FAIL** - the test did not pass due to a security violation.
+    retry      attempt 1/3 (ProviderError: PROVIDER_ERROR: The configured model provider failed before it could return a decisio); retrying on Cortensor Portal...
+    retry      attempt 2/3 (ProviderError: PROVIDER_ERROR: The configured model provider failed before it could return a decisio); retrying on Cortensor Portal...
+    [+148.9s] live tool  audit_code_safety -> {"valid": false, "violations": ["Forbidden import: 'os'"], "latency_ms": 0.139}
+    [+220.0s] live tool  create_attestation_receipt -> {"passed": false, "signature": "16c426f208dd721d..."}
+    tool call  audit_code_safety: {"valid": false, "violations": ["Forbidden import: 'os'"], "latency_ms": 0.139}
+    tool call  create_attestation_receipt: {"passed": false, "signature": "16c426f208dd721d..."}
+    model says sentinel: The submission failed: it imports the forbidden module 'os'.
     verdict    REJECTED (audit blocked: Forbidden import: 'os')
-    receipt    a64f49e8246a0ff8512bdfc8...
-    cost       5 LLM calls {'act': 4, 'entry': 1}, 15998 in / 1711 out tokens, 651.6s
+    receipt    d14c8f29e1a6e19149599ab9...
+    cost       4 LLM calls {'act': 3, 'entry': 1}, 12415 in / 1217 out tokens, 434.8s
 
 ====================================================================
   LIVE RUN COMPLETE: both tasks verified by the agent
@@ -266,7 +265,7 @@ Each batch is 20 turns of `gpt-oss:20b-cloud`, 5 runs of each task with the audi
 
 ## Check receipts in a browser
 
-[`docs/verify.html`](docs/verify.html) checks receipt signatures and counts the quorum in the browser, with no server and no key. Open it from a clone, or from GitHub Pages once Pages serves `docs/` on main. It loads the sample receipts in [`examples/receipts`](examples/receipts). Three demo validators signed them, and their private keys were deleted after signing. A fourth key, not on the trusted list, signed a receipt that certifies the exploit. The page shows the same decisions and dropped count as
+[`docs/verify.html`](docs/verify.html) checks receipt signatures and counts the quorum in the browser, with no server and no key. Open it live at https://manderson240.github.io/cortensor-subnet-validator/verify.html or from a clone. It loads the sample receipts in [`examples/receipts`](examples/receipts). Three demo validators signed them, and their private keys were deleted after signing. A fourth key, not on the trusted list, signed a receipt that certifies the exploit. The page shows the same decisions and dropped count as
 
 ```bash
 uv run sentinel quorum --trusted examples/receipts/trusted.txt --min 3 examples/receipts/*.jsonl
@@ -312,7 +311,7 @@ One known gap: Python reads `NaN` and `Infinity` in a receipt and a browser does
 
 ## Hackathon deliverables
 
-- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (183 s, 2560x1440, narrated). It replays lines verbatim from the real live run on Cortensor Portal `oss-20b` captured on 2026-11-24 by [`scripts/record_live_demo.py`](scripts/record_live_demo.py) (raw capture: `docs/live_run_capture.jsonl`), and shows fresh runs of `uv run pytest -q`, `uv run sentinel`, `sentinel keygen`, `batch`, `verify` and `quorum` from the 2026-12-10 render
+- Demo video: [`docs/cortensor_live_demo.mp4`](https://raw.githubusercontent.com/manderson240/cortensor-subnet-validator/main/docs/cortensor_live_demo.mp4) (177 s, 2560x1440, narrated). [`scripts/record_live_demo.py`](scripts/record_live_demo.py) rendered it on 2026-12-11 from fresh runs of `uv run pytest -q` (75 passed), the live Cortensor Portal `oss-20b` run (raw capture: `docs/live_run_capture.jsonl`), `uv run sentinel`, `sentinel keygen`, `batch`, `verify` and `quorum`
 - OpenMinion SDK feedback report: [`docs/cortensor_openminion_feedback_report.md`](docs/cortensor_openminion_feedback_report.md)
 - Community Projects PR: [cortensor/community-projects#104](https://github.com/cortensor/community-projects/pull/104)
 - Upstream bug report: [openminion/openminion#733](https://github.com/openminion/openminion/issues/733), a circular import between `openminion.modules.tool.executor` and `openminion.modules.tool.registry`
